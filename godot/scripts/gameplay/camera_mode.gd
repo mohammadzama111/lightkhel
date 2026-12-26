@@ -104,8 +104,8 @@ func _overlay_3d() -> void:
 
 	# first-person blaster, held low-right
 	var gun := BLASTER.instantiate() as Node3D
-	gun.scale = Vector3(0.45, 0.45, 0.45)
-	gun.position = Vector3(0.28, -0.26, -0.60)
+	gun.scale = Vector3(0.50, 0.50, 0.50)
+	gun.position = Vector3(0.29, -0.23, -0.62)
 	gun.rotation_degrees = Vector3(-94, 0, 0)
 	_cam.add_child(gun)
 

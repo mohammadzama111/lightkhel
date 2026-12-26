@@ -37,6 +37,13 @@ settings persist, profile persists, exit confirms first. Android export still to
 
 | Item | State | Notes |
 | --- | --- | --- |
+| Match controller | Done | `scripts/gameplay/match_controller.gd` — timer, score, shots, tags, accuracy, combo, points from `data/targets.json`, result dict (score/accuracy/xp/coins) saved via `GameManager` → `ProfileManager` |
+| Results screen | Done | `scenes/ui/results.tscn` — score, tags, shots, accuracy, best combo, XP, coins, Play again, Main menu |
+| Tag device model | Redone | `assets/models/emitter.glb` v2 — compact white shell head, mint lens ring, teal body, scanner grip; no firearm silhouette |
+
+
+| Item | State | Notes |
+| --- | --- | --- |
 | Classic 3D arena | Partly | `scenes/gameplay/classic_arena.tscn` — arena, crates, waves, drone targets, TAG action, score, ammo/energy, hit FX, floor gradient shader |
 | Touch look controls | Partly | drag-look exists in Camera Mode; arena still uses the old camera rig — needs the unified player controller |
 | Target spawning / pooling | Partly | wave respawn works; no pool yet, targets are drones only (orbs not implemented) |

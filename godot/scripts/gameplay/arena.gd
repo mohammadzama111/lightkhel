@@ -29,6 +29,8 @@ var yaw := 0.0
 var pitch := 0.0
 var drones: Array[Node3D] = []
 var score := 0
+var _energy_fill: Panel
+var _ammo_segs: Array[Panel] = []
 var match_ctl: Node
 var match_seconds := 120.0
 var health := 100.0
@@ -207,7 +209,7 @@ func _build_player() -> void:
 func _build_blaster() -> void:
 	# First-person blaster: own model, built in Blender, held right of centre.
 	var rig := Node3D.new()
-	rig.position = Vector3(0.24, -0.26, -0.60)
+	rig.position = Vector3(0.25, -0.21, -0.62)
 	rig.scale = Vector3(0.55, 0.55, 0.55)
 	cam.add_child(rig)
 
@@ -245,20 +247,57 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 
-	hud_score = _hud_label(root, Vector2(28, 22), "SCORE  0", 20, C_TEXT)
-	hud_health = _hud_label(root, Vector2(28, 52), "HEALTH  100", 14, C_MINT)
-	hud_wave = _hud_label(root, Vector2(560, 22), "WAVE 1", 18, C_GOLD)
-	hud_wave.size = Vector2(160, 30)
+	hud_score = _hud_label(root, Vector2(88, 20), "SCORE  0", 20, C_TEXT)
+	hud_health = _hud_label(root, Vector2(88, 52), "ENERGY", 13, C_MUTED)
+	# energy meter under the score
+	var meter_bg := Panel.new()
+	meter_bg.position = Vector2(88, 74)
+	meter_bg.size = Vector2(220, 12)
+	meter_bg.add_theme_stylebox_override("panel", LKUI.box(Color(1, 1, 1, 0.14), 6))
+	root.add_child(meter_bg)
+	_energy_fill = Panel.new()
+	_energy_fill.position = Vector2(0, 0)
+	_energy_fill.size = Vector2(220, 12)
+	_energy_fill.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 6))
+	meter_bg.add_child(_energy_fill)
+	# wave + timer pill, top centre
+	var wave_pill := Panel.new()
+	wave_pill.position = Vector2(520, 16)
+	wave_pill.size = Vector2(240, 40)
+	wave_pill.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.75), 20, Color(1, 1, 1, 0.12), 1))
+	root.add_child(wave_pill)
+	hud_wave = Label.new()
+	hud_wave.text = "WAVE 1  ·  120s"
+	hud_wave.position = Vector2(0, 8)
+	hud_wave.size = Vector2(240, 26)
 	hud_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_wave.add_theme_font_override("font", LKUI.MEDIUM)
+	hud_wave.add_theme_font_size_override("font_size", 18)
+	hud_wave.add_theme_color_override("font_color", C_TEXT)
+	wave_pill.add_child(hud_wave)
 	hud_ammo = _hud_label(root, Vector2(1090, 22), "30 / 30", 20, C_TEXT)
 	hud_ammo.size = Vector2(160, 30)
 	hud_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# magazine strip: five segments that empty as ammo drops
+	for i in 5:
+		var seg := Panel.new()
+		seg.position = Vector2(1090 + i * 34, 56)
+		seg.size = Vector2(28, 8)
+		seg.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 3))
+		root.add_child(seg)
+		_ammo_segs.append(seg)
 
-	var cross := ColorRect.new()
-	cross.color = Color(1, 1, 1, 0.85)
-	cross.position = Vector2(638, 358)
-	cross.size = Vector2(4, 4)
-	root.add_child(cross)
+	# reticle: mint ring + centre dot
+	var ring := Panel.new()
+	ring.position = Vector2(622, 342)
+	ring.size = Vector2(36, 36)
+	ring.add_theme_stylebox_override("panel", LKUI.box(Color(0, 0, 0, 0), 18, Color(1, 1, 1, 0.55), 2))
+	root.add_child(ring)
+	var dot := Panel.new()
+	dot.position = Vector2(636, 356)
+	dot.size = Vector2(8, 8)
+	dot.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 4))
+	root.add_child(dot)
 
 	hit_marker = ColorRect.new()
 	hit_marker.color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.0)
@@ -266,7 +305,13 @@ func _build_hud() -> void:
 	hit_marker.size = Vector2(28, 28)
 	root.add_child(hit_marker)
 
-	# FIRE is the biggest, loudest button on screen, as in the reference HUD
+	# pause, top-left corner
+	var pause := LKUI.square("II", C_MINT, 44)
+	pause.position = Vector2(24, 16)
+	pause.pressed.connect(func() -> void: SceneRouter.go("main_menu"))
+	root.add_child(pause)
+
+	# TAG is the biggest button on screen
 	var fire := LKUI.button("TAG", C_MINT, true)
 	fire.position = Vector2(1108, 592)
 	fire.custom_minimum_size = Vector2(140, 100)
@@ -605,6 +650,11 @@ func _kill_drone(d: Node3D) -> void:
 		_update_hud()
 
 func _update_hud() -> void:
+	if _energy_fill != null:
+		var frac: float = clampf(float(ammo) / float(max(1, mag)), 0.0, 1.0)
+		_energy_fill.size = Vector2(220.0 * frac, 12)
+		for i in _ammo_segs.size():
+			_ammo_segs[i].visible = frac > float(i) / float(_ammo_segs.size())
 	hud_score.text = "SCORE  %d" % score
 	hud_health.text = "HEALTH  %d" % int(health)
 	hud_wave.text = "WAVE %d" % wave
