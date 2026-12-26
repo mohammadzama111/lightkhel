@@ -22,6 +22,7 @@ PerformanceManager="*res://scripts/autoload/performance_manager.gd"
 GameManager="*res://scripts/autoload/game_manager.gd"
 NetworkManager="*res://scripts/autoload/network_manager.gd"
 SceneRouter="*res://scripts/autoload/scene_router.gd"
+UIAudit="*res://scripts/autoload/ui_audit.gd"
 
 [display]
 window/size/viewport_width=1280

@@ -88,8 +88,8 @@ func _camera_fallback(_fb: ColorRect) -> void:
 	shade.color = Color(0.02, 0.04, 0.08, 0.55)
 	layer.add_child(shade)
 	var box := Panel.new()
-	box.size = Vector2(620, 262)
-	box.position = Vector2(330, 229)
+	box.size = Vector2(700, 262)
+	box.position = Vector2(290, 229)
 	box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.98), 16, Color(1, 1, 1, 0.12), 1))
 	layer.add_child(box)
 
@@ -120,7 +120,7 @@ func _camera_fallback(_fb: ColorRect) -> void:
 	box.add_child(retry)
 
 	var classic := LKUI.button("PLAY CLASSIC 3D", Color("#2a6fb0"), false, "classic")
-	classic.position = Vector2(340, 166)
+	classic.position = Vector2(348, 166)
 	classic.size = Vector2(320, 72)
 	classic.pressed.connect(func() -> void: SceneRouter.go("classic_arena"))
 	box.add_child(classic)
@@ -261,7 +261,11 @@ func _hud() -> void:
 	add_child(layer)
 
 	# pause, top-left
-	var pause := LKUI.square("II", C_MINT, 56)
+	var pause := LKUI.square("", C_MINT, 96)
+	pause.icon = LKUI.icon("pause")
+	pause.add_theme_constant_override("icon_max_width", 40)
+	pause.custom_minimum_size = Vector2(96, 88)
+	pause.size = Vector2(96, 88)
 	pause.position = Vector2(22, 18)
 	pause.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/menus/main_menu.tscn"))
 	layer.add_child(pause)
@@ -270,7 +274,7 @@ func _hud() -> void:
 	var score := Label.new()
 	score.text = str(_score)
 	_score_label = score
-	score.position = Vector2(28, 84)
+	score.position = Vector2(132, 44)
 	score.add_theme_font_override("font", LKUI.DISPLAY)
 	score.add_theme_font_size_override("font_size", 30)
 	layer.add_child(score)

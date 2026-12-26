@@ -21,8 +21,8 @@ func setup(title: String, back_route: String = "main_menu") -> void:
 	add_child(bg)
 
 	var band := Panel.new()
-	band.position = Vector2(24, 20)
-	band.size = Vector2(1232, 84)
+	band.position = Vector2(24, 14)
+	band.size = Vector2(1232, 104)
 	band.add_theme_stylebox_override("panel", LKUI.box(Color(0.06, 0.13, 0.24, 0.95), 16, Color(0.22, 0.38, 0.60, 0.5), 1))
 	add_child(band)
 
@@ -31,7 +31,7 @@ func setup(title: String, back_route: String = "main_menu") -> void:
 	back.add_theme_constant_override("icon_max_width", 28)
 	back.custom_minimum_size = Vector2(60, 60)
 	back.size = Vector2(60, 60)
-	back.position = Vector2(14, 12)
+	back.position = Vector2(14, 8)
 	# flat: only the arrow shows, so the box can never sit on the title
 	back.add_theme_stylebox_override("normal", LKUI.box(Color(0, 0, 0, 0), 14))
 	back.add_theme_stylebox_override("hover", LKUI.box(Color(1, 1, 1, 0.10), 14))
@@ -41,7 +41,7 @@ func setup(title: String, back_route: String = "main_menu") -> void:
 
 	title_label = Label.new()
 	title_label.text = title
-	title_label.position = Vector2(104, 18)
+	title_label.position = Vector2(126, 30)
 	title_label.add_theme_font_override("font", LKUI.DISPLAY)
 	title_label.add_theme_font_size_override("font_size", 34)
 	band.add_child(title_label)

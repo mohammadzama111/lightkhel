@@ -59,3 +59,6 @@ Self-tests that print a pass line: `--tut-test` (practice tutorial), `--pause-te
 `--spawn-test` (target spawn distances), `--set-test` (settings round-trip, run on the settings scene),
 `--lo-test` (loadout save, run on the loadout scene), `--upg-test` (upgrade levels, run on the upgrade lab),
 `--selftest` (arena tag check).
+
+
+Dev audit flags: `--buttons-test` audits the current screen, `--audit-name=<screen>` labels the row, `--audit-open=pause|tutorial` opens those overlays in the arena so the audit can measure them.

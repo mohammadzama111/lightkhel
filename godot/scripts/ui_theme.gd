@@ -40,7 +40,51 @@ static func icon(name: String) -> Texture2D:
 
 ## Touch-first button: never smaller than 200x88 canvas units (~48dp on a 720p phone),
 ## icon on the left, label on the right, so it is readable and tappable with a thumb.
+
+## Every button gets an icon: if the caller names none, pick one from the label.
+static func auto_icon(label: String) -> String:
+	var t := label.to_lower().strip_edges()
+	if t.contains("unlock"):
+		return "lock"
+	if t.contains("claim"):
+		return "claim"
+	if t.contains("save"):
+		return "save"
+	if t.contains("reset"):
+		return "reset"
+	if t.contains("host"):
+		return "host"
+	if t.contains("join"):
+		return "join"
+	if t.contains("looks"):
+		return "looks"
+	if t.contains("fps") or t.contains("auto"):
+		return "speed"
+	if t.contains("quality") or t == "low" or t == "medium" or t == "high":
+		return "gauge"
+	if t == "off":
+		return "off"
+	if t == "on":
+		return "select"
+	if t.contains("select") or t.contains("fitted") or t.contains("equip"):
+		return "select"
+	if t.contains("retry"):
+		return "retry"
+	if t.contains("replay"):
+		return "replay"
+	if t.contains("close"):
+		return "close"
+	if t.contains("back"):
+		return "back"
+	if t.contains("play"):
+		return "play"
+	if t.contains("tag"):
+		return "tag"
+	return "select"
+
 static func button(text: String, accent: Color = C_MINT, big := false, icon_name := "") -> Button:
+	if icon_name == "":
+		icon_name = auto_icon(text)
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(240, 104) if big else Vector2(200, 88)

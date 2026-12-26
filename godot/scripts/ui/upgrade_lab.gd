@@ -47,7 +47,10 @@ var _table: VBoxContainer
 var _item_row: HBoxContainer
 var _level := 1
 var _level_max := 10
+const SLOT_ICONS := ["looks", "tag", "camera", "settings", "loadout", "classic", "upgrade", "pause", "select"]
+
 var _title: Label
+var _level_lbl: Label
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -102,27 +105,34 @@ func _stage() -> void:
 
 func _topbar() -> void:
 	var bar := Panel.new()
-	bar.size = Vector2(1280, 64)
+	bar.size = Vector2(1280, 104)
 	bar.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.92), 0))
 	add_child(bar)
-	var back := LKUI.square("<", C_MINT, 44)
-	back.position = Vector2(20, 10)
+	var back := LKUI.square("", C_MINT, 96)
+	back.icon = LKUI.icon("back")
+	back.add_theme_constant_override("icon_max_width", 30)
+	back.add_theme_stylebox_override("normal", LKUI.box(Color(0, 0, 0, 0), 14))
+	back.add_theme_stylebox_override("hover", LKUI.box(Color(1, 1, 1, 0.10), 14))
+	back.add_theme_stylebox_override("pressed", LKUI.box(Color(1, 1, 1, 0.16), 14))
+	back.custom_minimum_size = Vector2(96, 88)
+	back.size = Vector2(96, 88)
+	back.position = Vector2(8, 8)
 	back.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/menus/main_menu.tscn"))
 	bar.add_child(back)
 	_title = Label.new()
 	_title.text = "MOD LAB"
-	_title.position = Vector2(78, 14)
+	_title.position = Vector2(124, 30)
 	_title.add_theme_font_override("font", LKUI.DISPLAY)
 	_title.add_theme_font_size_override("font_size", 34)
 	bar.add_child(_title)
 	var wt := Label.new()
 	wt.text = "9.06 KG"
-	wt.position = Vector2(700, 24)
+	wt.position = Vector2(700, 40)
 	wt.add_theme_font_size_override("font_size", 14)
 	wt.add_theme_color_override("font_color", C_MUTED)
 	bar.add_child(wt)
 	var coin := Panel.new()
-	coin.position = Vector2(880, 16)
+	coin.position = Vector2(880, 36)
 	coin.size = Vector2(132, 32)
 	coin.add_theme_stylebox_override("panel", LKUI.box(Color(0.07, 0.14, 0.26, 0.95), 16, C_LINE, 1))
 	bar.add_child(coin)
@@ -137,7 +147,7 @@ func _topbar() -> void:
 	cl.add_theme_font_size_override("font_size", 14)
 	coin.add_child(cl)
 	var looks := LKUI.button("LOOKS", C_MINT)
-	looks.position = Vector2(1040, 14)
+	looks.position = Vector2(1040, 8)
 	looks.custom_minimum_size = Vector2(110, 36)
 	looks.size = Vector2(110, 36)
 	looks.add_theme_stylebox_override("normal", LKUI.box(Color(0.10, 0.42, 0.34, 0.95), 10, C_MINT, 1))
@@ -178,26 +188,26 @@ func _preview() -> void:
 	cam.rotation_degrees = Vector3(-13.0, 0.0, 0.0)
 	_vp.add_child(cam)
 	var view := SubViewportContainer.new()
-	view.position = Vector2(20, 96)
-	view.size = Vector2(720, 430)
+	view.position = Vector2(20, 208)
+	view.size = Vector2(720, 352)
 	view.stretch = true
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(_vp)
 	add_child(view)
 	var name_lbl := Label.new()
 	name_lbl.text = "MAMMOTH MK-I"
-	name_lbl.position = Vector2(40, 540)
+	name_lbl.position = Vector2(40, 568)
 	name_lbl.add_theme_font_override("font", LKUI.DISPLAY)
 	name_lbl.add_theme_font_size_override("font_size", 30)
 	add_child(name_lbl)
 	var mode := Label.new()
 	mode.text = "FACTORY ACTION  /  SWITCH"
-	mode.position = Vector2(40, 576)
+	mode.position = Vector2(40, 604)
 	mode.add_theme_font_size_override("font_size", 13)
 	mode.add_theme_color_override("font_color", C_MUTED)
 	add_child(mode)
 	var fitted := Panel.new()
-	fitted.position = Vector2(340, 560)
+	fitted.position = Vector2(340, 586)
 	fitted.size = Vector2(88, 26)
 	fitted.add_theme_stylebox_override("panel", LKUI.box(Color(0.10, 0.42, 0.34, 0.9), 6, C_MINT, 1))
 	add_child(fitted)
@@ -212,8 +222,8 @@ func _preview() -> void:
 
 func _table_build() -> void:
 	var panel := Panel.new()
-	panel.position = Vector2(760, 96)
-	panel.size = Vector2(500, 470)
+	panel.position = Vector2(760, 208)
+	panel.size = Vector2(500, 374)
 	panel.add_theme_stylebox_override("panel", LKUI.box(C_PANEL, 14, C_LINE, 1))
 	add_child(panel)
 	var hdr := Label.new()
@@ -224,16 +234,45 @@ func _table_build() -> void:
 	panel.add_child(hdr)
 	_table = VBoxContainer.new()
 	_table.position = Vector2(14, 40)
-	_table.size = Vector2(472, 420)
-	_table.add_theme_constant_override("separation", 4)
+	_table.size = Vector2(472, 330)
+	_table.add_theme_constant_override("separation", 2)
 	panel.add_child(_table)
+	var ctl := HBoxContainer.new()
+	ctl.position = Vector2(774, 592)
+	ctl.size = Vector2(472, 88)
+	ctl.add_theme_constant_override("separation", 16)
+	add_child(ctl)
+	var dn := LKUI.square("", C_MUTED, 96)
+	dn.icon = LKUI.icon("minus")
+	dn.add_theme_constant_override("icon_max_width", 34)
+	dn.custom_minimum_size = Vector2(96, 88)
+	dn.size = Vector2(96, 88)
+	dn.pressed.connect(_level_up.bind(-1))
+	ctl.add_child(dn)
+	_level_lbl = Label.new()
+	_level_lbl.text = "LEVEL 1 / 5"
+	_level_lbl.custom_minimum_size = Vector2(240, 88)
+	_level_lbl.size = Vector2(240, 88)
+	_level_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_level_lbl.add_theme_font_override("font", LKUI.MEDIUM)
+	_level_lbl.add_theme_font_size_override("font_size", 22)
+	_level_lbl.add_theme_color_override("font_color", C_MINT)
+	ctl.add_child(_level_lbl)
+	var up := LKUI.square("", C_MINT, 96)
+	up.icon = LKUI.icon("plus")
+	up.add_theme_constant_override("icon_max_width", 34)
+	up.custom_minimum_size = Vector2(96, 88)
+	up.size = Vector2(96, 88)
+	up.pressed.connect(_level_up.bind(1))
+	ctl.add_child(up)
 
 func _table_fill() -> void:
 	for c in _table.get_children():
 		c.queue_free()
 	for i in STATS.size():
 		var row := Panel.new()
-		row.custom_minimum_size = Vector2(472, 48)
+		row.custom_minimum_size = Vector2(472, 38)
 		var active := i == int(SLOT_STAT[_active])
 		row.add_theme_stylebox_override("panel", LKUI.box(Color(0.10, 0.20, 0.33, 0.95) if active else Color(0, 0, 0, 0), 8, C_MINT if active else Color(0, 0, 0, 0), 1))
 		_table.add_child(row)
@@ -266,45 +305,25 @@ func _table_fill() -> void:
 		cv.add_theme_font_override("font", LKUI.MEDIUM)
 		cv.add_theme_font_size_override("font_size", 18)
 		row.add_child(cv)
-		if active:
-			var up := LKUI.square("+", C_MINT, 20)
-			up.position = Vector2(446, 6)
-			up.pressed.connect(_level_up.bind(1))
-			row.add_child(up)
-			var dn := LKUI.square("-", C_MUTED, 20)
-			dn.position = Vector2(446, 26)
-			dn.pressed.connect(_level_up.bind(-1))
-			row.add_child(dn)
-			var cnt := Label.new()
-			cnt.text = "%d/%d" % [_level, _level_max]
-			cnt.position = Vector2(392, 31)
-			cnt.add_theme_font_size_override("font_size", 11)
-			cnt.add_theme_color_override("font_color", C_MUTED)
-			row.add_child(cnt)
-
 func _slots() -> void:
 	var row := HBoxContainer.new()
-	row.position = Vector2(40, 600)
-	row.size = Vector2(1200, 34)
-	row.add_theme_constant_override("separation", 6)
+	row.position = Vector2(40, 112)
+	row.size = Vector2(1200, 88)
+	row.add_theme_constant_override("separation", 8)
 	add_child(row)
 	for i in SLOTS.size():
 		var holder := Control.new()
-		holder.custom_minimum_size = Vector2(126, 34)
+		holder.custom_minimum_size = Vector2(122, 88)
 		row.add_child(holder)
-		var b := Button.new()
-		b.text = String(SLOTS[i])
-		b.flat = true
-		b.custom_minimum_size = Vector2(126, 26)
-		b.size = Vector2(126, 26)
-		b.add_theme_font_override("font", LKUI.MEDIUM)
-		b.add_theme_font_size_override("font_size", 12)
-		b.add_theme_color_override("font_color", C_MUTED)
+		var b := LKUI.tile(String(SLOTS[i]), SLOT_ICONS[i], C_MINT, Vector2(122, 88))
+		b.custom_minimum_size = Vector2(122, 88)
+		b.size = Vector2(122, 88)
+		b.position = Vector2.ZERO
 		b.pressed.connect(_on_slot.bind(i))
 		holder.add_child(b)
 		var ul := Panel.new()
-		ul.position = Vector2(32, 28)
-		ul.size = Vector2(62, 3)
+		ul.position = Vector2(30, 78)
+		ul.size = Vector2(62, 4)
 		ul.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 2))
 		ul.visible = false
 		holder.add_child(ul)
@@ -313,7 +332,7 @@ func _slots() -> void:
 
 func _items_build() -> void:
 	_item_row = HBoxContainer.new()
-	_item_row.position = Vector2(40, 638)
+	_item_row.position = Vector2(40, 640)
 	_item_row.size = Vector2(1120, 74)
 	_item_row.add_theme_constant_override("separation", 12)
 	add_child(_item_row)
@@ -397,8 +416,8 @@ func _refresh() -> void:
 	_items_fill()
 	if _gun != null:
 		_gun.rotation_degrees = SLOT_ANGLE[_active]
-	if _title != null:
-		_title.text = "MOD LAB"
+	if _level_lbl != null:
+		_level_lbl.text = "LEVEL %d / %d" % [_level, _level_max]
 
 func _on_slot(i: int) -> void:
 	_active = i

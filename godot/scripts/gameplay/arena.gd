@@ -104,6 +104,11 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			_shot_path = a.substr(7)
+		# dev audit hooks: open an overlay so --buttons-test can measure it
+		if a == "--audit-open=pause":
+			_open_pause.call_deferred()
+		elif a == "--audit-open=tutorial":
+			_tut_begin.call_deferred()
 	_practice = "--practice" in OS.get_cmdline_user_args() or GameManager.current_mode == "practice"
 	_team = "--team" in OS.get_cmdline_user_args() or GameManager.current_mode == "team"
 	for a in OS.get_cmdline_user_args():
@@ -364,11 +369,11 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 
-	hud_score = _hud_label(root, Vector2(124, 20), "SCORE  0", 20, C_TEXT)
-	hud_health = _hud_label(root, Vector2(88, 52), "ENERGY", 13, C_MUTED)
+	hud_score = _hud_label(root, Vector2(132, 14), "SCORE  0", 20, C_TEXT)
+	hud_health = _hud_label(root, Vector2(132, 50), "ENERGY", 13, C_MUTED)
 	# energy meter under the score
 	var meter_bg := Panel.new()
-	meter_bg.position = Vector2(88, 74)
+	meter_bg.position = Vector2(132, 72)
 	meter_bg.size = Vector2(220, 12)
 	meter_bg.add_theme_stylebox_override("panel", LKUI.box(Color(1, 1, 1, 0.14), 6))
 	root.add_child(meter_bg)
@@ -446,10 +451,12 @@ func _build_hud() -> void:
 	root.add_child(hit_marker)
 
 	# pause, top-left corner
-	var pause := LKUI.square("", accent, 84)
+	var pause := LKUI.square("", accent, 96)
 	pause.icon = LKUI.icon("pause")
-	pause.add_theme_constant_override("icon_max_width", 36)
-	pause.position = Vector2(20, 14)
+	pause.add_theme_constant_override("icon_max_width", 40)
+	pause.custom_minimum_size = Vector2(96, 88)
+	pause.size = Vector2(96, 88)
+	pause.position = Vector2(16, 10)
 	pause.pressed.connect(_open_pause)
 	root.add_child(pause)
 
@@ -1036,8 +1043,8 @@ func _open_pause() -> void:
 	shade.size = Vector2(1280, 720)
 	_pause_layer.add_child(shade)
 	var box := Panel.new()
-	box.position = Vector2(390, 170)
-	box.size = Vector2(500, 380)
+	box.position = Vector2(390, 130)
+	box.size = Vector2(500, 500)
 	box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.97), 18, Color(1, 1, 1, 0.14), 1))
 	_pause_layer.add_child(box)
 	var title := Label.new()
@@ -1052,20 +1059,20 @@ func _open_pause() -> void:
 	res.pressed.connect(_close_pause)
 	box.add_child(res)
 	var setb := LKUI.button("SETTINGS", accent, true, "settings")
-	setb.position = Vector2(28, 172)
+	setb.position = Vector2(28, 208)
 	setb.size = Vector2(444, 64)
 	setb.pressed.connect(func() -> void:
 		_close_pause()
 		SceneRouter.go("settings"))
 	box.add_child(setb)
 	var home := LKUI.button("MAIN MENU", Color("#e0574a"), true, "home")
-	home.position = Vector2(28, 252)
+	home.position = Vector2(28, 324)
 	home.size = Vector2(444, 64)
 	home.pressed.connect(_pause_main_menu)
 	box.add_child(home)
 	var note := Label.new()
 	note.text = "Leaving saves this round's coins and XP."
-	note.position = Vector2(28, 328)
+	note.position = Vector2(28, 448)
 	note.add_theme_font_size_override("font_size", 14)
 	note.add_theme_color_override("font_color", LKUI.C_MUTED)
 	box.add_child(note)

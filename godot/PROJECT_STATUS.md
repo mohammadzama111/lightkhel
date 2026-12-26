@@ -5,7 +5,7 @@ honest state of the project against that spec. It is updated at the end of every
 
 **Current phase:** Phase 2 — solo / practice / Classic 3D playable; progression wired; LAN not started
 **Engine:** Godot 4.7.2 stable, Compatibility renderer (OpenGL ES 3), landscape, 1280x720 design canvas with `canvas_items` stretch and `expand` aspect.
-**Package:** `com.zamacity.lightkhel`, versionName `0.1.5`, versionCode `6`
+**Package:** `com.zamacity.lightkhel`, versionName `0.1.7`, versionCode `8`
 **Repo:** github.com/mohammadzama111/lightkhel, subfolder `godot/`
 
 ## This build (0.1.4)

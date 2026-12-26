@@ -115,7 +115,7 @@ func _stage() -> void:
 
 func _build_topbar() -> void:
 	var bar := Panel.new()
-	bar.size = Vector2(1280, 62)
+	bar.size = Vector2(1280, 104)
 	bar.add_theme_stylebox_override("panel", _flat(Color(0.04, 0.09, 0.18, 0.85), 0))
 	add_child(bar)
 
@@ -144,12 +144,12 @@ func _build_topbar() -> void:
 	bar.add_child(lk)
 
 	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(120, 2)
-	tabs.add_theme_constant_override("separation", 6)
+	tabs.position = Vector2(120, 8)
+	tabs.add_theme_constant_override("separation", 10)
 	bar.add_child(tabs)
 	for i in _tabs.size():
 		var holder := Control.new()
-		holder.custom_minimum_size = Vector2(144, 96)
+		holder.custom_minimum_size = Vector2(140, 96)
 		tabs.add_child(holder)
 		var b := Button.new()
 		b.text = String(_tabs[i])
@@ -158,14 +158,14 @@ func _build_topbar() -> void:
 		b.add_theme_constant_override("h_separation", 8)
 		b.flat = true
 		b.position = Vector2(0, 4)
-		b.custom_minimum_size = Vector2(144, 88)
+		b.custom_minimum_size = Vector2(140, 88)
 		b.add_theme_font_size_override("font_size", 17)
 		b.add_theme_color_override("font_color", C_TEXT if i == 0 else C_MUTED)
 		b.add_theme_color_override("font_hover_color", C_TEXT)
 		b.pressed.connect(_on_tab.bind(i))
 		holder.add_child(b)
 		var ul := Panel.new()
-		ul.position = Vector2(18, 90)
+		ul.position = Vector2(18, 94)
 		ul.size = Vector2(104, 4)
 		ul.add_theme_stylebox_override("panel", _flat(C_MINT, 2))
 		ul.visible = i == 0
@@ -174,7 +174,7 @@ func _build_topbar() -> void:
 		_underlines.append(ul)
 
 	var coin := Panel.new()
-	coin.position = Vector2(888, 22)
+	coin.position = Vector2(888, 30)
 	coin.size = Vector2(136, 56)
 	coin.add_theme_stylebox_override("panel", _flat(Color(0.07, 0.14, 0.26, 0.95), 17, Color(0.25, 0.42, 0.66, 0.6), 1))
 	bar.add_child(coin)
@@ -192,14 +192,14 @@ func _build_topbar() -> void:
 	var plus := LKUI.square("", C_MINT, 96)
 	plus.icon = LKUI.icon("plus")
 	plus.add_theme_constant_override("icon_max_width", 34)
-	plus.position = Vector2(1044, 4)
+	plus.position = Vector2(1044, 8)
 	plus.custom_minimum_size = Vector2(96, 96)
 	plus.size = Vector2(96, 96)
 	plus.set_meta("no_enforce", true)
 	bar.add_child(plus)
 
 	var gear := LKUI.square("", C_MINT, 96)
-	gear.position = Vector2(1160, 4)
+	gear.position = Vector2(1160, 8)
 	gear.custom_minimum_size = Vector2(96, 96)
 	gear.size = Vector2(96, 96)
 	gear.set_meta("no_enforce", true)
@@ -220,7 +220,7 @@ func _build_topbar() -> void:
 
 func _build_titleband() -> void:
 	var band := Panel.new()
-	band.position = Vector2(40, 104)
+	band.position = Vector2(40, 116)
 	band.size = Vector2(1200, 118)
 	band.add_theme_stylebox_override("panel", _band_style())
 	add_child(band)
@@ -234,12 +234,12 @@ func _build_titleband() -> void:
 	back.custom_minimum_size = Vector2(96, 88)
 	back.size = Vector2(96, 88)
 	back.set_meta("no_enforce", true)
-	back.position = Vector2(2, -2)
+	back.position = Vector2(2, 14)
 	band.add_child(back)
 
 	var title := Label.new()
 	title.text = "LASER TAG"
-	title.position = Vector2(84, 24)
+	title.position = Vector2(112, 24)
 	title.add_theme_font_override("font", LKUI.DISPLAY)
 	title.add_theme_font_size_override("font_size", 60)
 	title.add_theme_color_override("font_color", C_TEXT)
@@ -394,8 +394,10 @@ func _build_bottombar() -> void:
 	# one row of twelve: 100x88 each, icon above the label, thumb-sized on a phone
 	var i := 0
 	for e in entries:
-		var b := LKUI.tile(String(e[0]), String(e[2]), C_MINT, Vector2(102, 88))
-		b.position = Vector2(4 + float(i) * 106.0, 6)
+		var b := LKUI.tile(String(e[0]), String(e[2]), C_MINT, Vector2(96, 88))
+		b.custom_minimum_size = Vector2(96, 88)
+		b.size = Vector2(96, 88)
+		b.position = Vector2(20 + float(i) * 104.0, 6)
 		var route := String(e[1])
 		if route == "quit":
 			b.pressed.connect(_confirm_exit)
