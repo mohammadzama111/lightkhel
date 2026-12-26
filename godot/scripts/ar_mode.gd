@@ -27,6 +27,7 @@ var _ammo_label: Label
 var _hp := {}
 var _score := 0
 var _score_label: Label
+var _wave_label: Label
 var _laser: AudioStreamPlayer
 
 func _ready() -> void:
@@ -108,21 +109,8 @@ func _overlay_3d() -> void:
 	gun.rotation_degrees = Vector3(-4, 190, 0)
 	_cam.add_child(gun)
 
-	var spots := [Vector3(-0.9, 1.1, -2.6), Vector3(0.9, 1.35, -3.2), Vector3(0.1, 0.95, -4.1)]
-	for p in spots:
-		var d := DRONE.instantiate() as Node3D
-		d.scale = Vector3(1.15, 1.15, 1.15)
-		d.position = p
-		_world.add_child(d)
-		var body := StaticBody3D.new()
-		var shape := CollisionShape3D.new()
-		var sphere := SphereShape3D.new()
-		sphere.radius = 0.38
-		shape.shape = sphere
-		body.add_child(shape)
-		d.add_child(body)
-		_drones.append(d)
-		_shadow_ring(_world, p)
+	for p in [Vector3(-0.9, 1.1, -2.6), Vector3(0.9, 1.35, -3.2), Vector3(0.1, 0.95, -4.1)]:
+		_add_drone(p)
 
 	var view := SubViewportContainer.new()
 	view.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -130,6 +118,36 @@ func _overlay_3d() -> void:
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(_world)
 	add_child(view)
+
+func _add_drone(p: Vector3) -> void:
+	var d := DRONE.instantiate() as Node3D
+	d.scale = Vector3(1.15, 1.15, 1.15)
+	d.position = p
+	_world.add_child(d)
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.38
+	shape.shape = sphere
+	body.add_child(shape)
+	d.add_child(body)
+	_drones.append(d)
+	_shadow_ring(_world, p)
+
+func _spawn_wave() -> void:
+	for d in _drones:
+		d.queue_free()
+	_drones.clear()
+	_hp.clear()
+	_ammo = _ammo_max
+	if _ammo_label != null:
+		_ammo_label.text = "%d/%d" % [_ammo, _ammo_max]
+	if _gauge != null:
+		_gauge.size = Vector2(16, 190)
+	if _wave_label != null:
+		_wave_label.text = "WAVE %d" % _wave
+	for p in [Vector3(-0.9, 1.1, -2.6), Vector3(0.9, 1.35, -3.2), Vector3(0.1, 0.95, -4.1)]:
+		_add_drone(p)
 
 func _shadow_ring(parent: Node, p: Vector3) -> void:
 	# soft ground ring under each drone so it reads as standing in the room
@@ -218,6 +236,7 @@ func _hud() -> void:
 	dot.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 5))
 	pill.add_child(dot)
 	var wl := Label.new()
+	_wave_label = wl
 	wl.text = "WAVE %d" % _wave
 	wl.position = Vector2(34, 9)
 	wl.add_theme_font_override("font", LKUI.MEDIUM)
@@ -351,6 +370,9 @@ func _fire() -> void:
 		if _score_label != null:
 			_score_label.text = str(_score)
 		_play("res://assets/sfx/hit.wav")
+		if _drones.is_empty():
+			_wave += 1
+			_spawn_wave()
 
 func _raycast() -> Dictionary:
 	if _world == null or _cam == null:
@@ -426,5 +448,18 @@ func _selftest_arg() -> void:
 	var score_after_fire := _score
 	_tag()
 	await get_tree().process_frame
-	print("SELFTEST drones_before=%d drones_after=%d ammo_before=%d ammo_after=%d score_after_fire=%d score_after_tag=%d" % [before, _drones.size(), ammo_before, _ammo, score_after_fire, _score])
+	var line := "SELFTEST drones_before=%d drones_after=%d ammo_before=%d ammo_after=%d score_after_fire=%d score_after_tag=%d" % [before, _drones.size(), ammo_before, _ammo, score_after_fire, _score]
+	print(line)
+	var wave_before := _wave
+	var guard := 0
+	while not _drones.is_empty() and guard < 12:
+		var tgt: Node3D = _drones[0]
+		var dir2 := (tgt.global_position - _cam.global_position).normalized()
+		_cam.rotation = Vector3(asin(clamp(dir2.y, -1.0, 1.0)), atan2(-dir2.x, -dir2.z), 0)
+		_ammo = max(_ammo, 1)
+		_fire()
+		await get_tree().process_frame
+		guard += 1
+	await get_tree().process_frame
+	print("SELFTEST wave_before=%d wave_after=%d drones_now=%d ammo_now=%d score_now=%d" % [wave_before, _wave, _drones.size(), _ammo, _score])
 	get_tree().quit()
