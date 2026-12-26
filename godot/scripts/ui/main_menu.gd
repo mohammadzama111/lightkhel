@@ -234,9 +234,9 @@ func _build_cards() -> void:
 	row.add_theme_constant_override("separation", 30)
 	add_child(row)
 	var modes := [
-		{"name": "SOLO", "sub": "Wave after wave, offline", "accent": C_SOLO, "scene": "sunset", "route": "solo_match"},
-		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "classic", "route": "classic_arena"},
-		{"name": "CAMERA MODE", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "camera", "route": "camera_mode"},
+		{"name": "SOLO", "sub": "Wave after wave, offline", "accent": C_SOLO, "scene": "sunset", "route": "solo_match", "badge": "S"},
+		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "classic", "route": "classic_arena", "badge": "3D"},
+		{"name": "CAMERA MODE", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "camera", "route": "camera_mode", "badge": "@"},
 	]
 	for i in modes.size():
 		row.add_child(_card(modes[i], i))
@@ -289,7 +289,7 @@ func _card(m: Dictionary, index: int) -> Control:
 
 	# mode mark in the scene
 	var mark := Label.new()
-	mark.text = String(m["name"]).substr(0, 1)
+	mark.text = String(m.get("badge", String(m["name"]).substr(0, 1)))
 	mark.position = Vector2(16, 14)
 	mark.add_theme_font_size_override("font_size", 26)
 	mark.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))

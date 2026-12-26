@@ -22,6 +22,7 @@ const SCREENS := {
 	"camera_mode": "res://scenes/gameplay/camera_mode.tscn",
 	"solo_match": "res://scenes/gameplay/classic_arena.tscn",
 	"practice": "res://scenes/gameplay/classic_arena.tscn",
+	"results": "res://scenes/ui/results.tscn",
 }
 
 var current_key := ""

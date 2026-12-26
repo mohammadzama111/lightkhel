@@ -15,6 +15,7 @@ const EYE := 1.62
 const DRONE_HP := 300.0
 const HIT_DAMAGE := 100.0
 
+const MATCH_SCRIPT := preload("res://scripts/gameplay/match_controller.gd")
 const BLASTER_MODEL := preload("res://assets/models/emitter.glb")
 const DRONE_MODEL := preload("res://assets/models/drone.glb")
 
@@ -28,6 +29,8 @@ var yaw := 0.0
 var pitch := 0.0
 var drones: Array[Node3D] = []
 var score := 0
+var match_ctl: Node
+var match_seconds := 120.0
 var health := 100.0
 var wave := 1
 var ammo := 30
@@ -56,6 +59,7 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_shot_path = a.substr(7)
 	_start_wave()
+	_start_match()
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest()
 
@@ -442,6 +446,26 @@ func _sfx_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
+func _start_match() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--match-seconds="):
+			match_seconds = float(a.substr(16))
+	match_ctl = MATCH_SCRIPT.new()
+	add_child(match_ctl)
+	match_ctl.tick.connect(_on_match_tick)
+	match_ctl.finished.connect(_on_match_finished)
+	match_ctl.start("solo", match_seconds)
+
+func _on_match_tick(remaining: float) -> void:
+	if hud_wave != null:
+		hud_wave.text = "WAVE %d   ·   %ds" % [wave, int(ceil(remaining))]
+
+func _on_match_finished(result: Dictionary) -> void:
+	print("MATCH_END score=%d tags=%d shots=%d accuracy=%.2f combo=%d xp=%d coins=%d" % [
+		int(result["score"]), int(result["tags"]), int(result["shots"]),
+		float(result["accuracy"]), int(result["best_combo"]), int(result["xp"]), int(result["coins"])])
+	SceneRouter.go("results")
+
 func _fire() -> void:
 	if reloading or firing_cool > 0.0:
 		return
@@ -452,6 +476,8 @@ func _fire() -> void:
 		_update_hud()
 		return
 	ammo -= 1
+	if match_ctl != null:
+		match_ctl.register_shot()
 	firing_cool = 0.11
 	sfx_fire.play()
 	if _muzzle_node != null:
@@ -481,6 +507,8 @@ func _fire() -> void:
 		tw.tween_property(drone, "scale", Vector3(1.25, 0.8, 1.25), 0.05)
 		tw.tween_property(drone, "scale", Vector3.ONE, 0.12)
 		if hp <= 0.0:
+			if match_ctl != null:
+				match_ctl.register_tag("drone_slow", 30)
 			_kill_drone(drone)
 
 func _flash_hit() -> void:
