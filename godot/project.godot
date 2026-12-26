@@ -3,13 +3,24 @@ config_version=5
 [application]
 config/name="LightKhel"
 config/description="Laser tag in your room. Native Godot build."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/boot/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.027451, 0.039216, 0.078431, 1)
 
 [gui]
 
 theme/custom="res://assets/theme/lk_theme.tres"
+
+[autoload]
+
+SaveManager="*res://scripts/autoload/save_manager.gd"
+SettingsManager="*res://scripts/autoload/settings_manager.gd"
+ProfileManager="*res://scripts/autoload/profile_manager.gd"
+AudioManager="*res://scripts/autoload/audio_manager.gd"
+PerformanceManager="*res://scripts/autoload/performance_manager.gd"
+GameManager="*res://scripts/autoload/game_manager.gd"
+NetworkManager="*res://scripts/autoload/network_manager.gd"
+SceneRouter="*res://scripts/autoload/scene_router.gd"
 
 [display]
 window/size/viewport_width=1280

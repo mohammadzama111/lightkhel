@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "xp_per_level": 500,
+  "coins_per_tag": 2,
+  "coins_per_round": 15,
+  "combo_bonus": {"streak": 3, "points": 10},
+  "round": {"solo_duration_seconds": 120, "time_challenge_seconds": 60, "energy_recharge_seconds": 0.8, "max_active_targets": 6},
+  "presets": {
+    "low": {"fps": 30, "render_scale": 0.7, "shadows": false, "particles": 0.4},
+    "medium": {"fps": 30, "render_scale": 0.8, "shadows": true, "particles": 0.7},
+    "high": {"fps": 60, "render_scale": 1.0, "shadows": true, "particles": 1.0}
+  }
+}

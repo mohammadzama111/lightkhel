@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "devices": [
+    {"id": "device_default", "name": "Pulse Emitter", "cost": 0, "detail": "Rounded body, mint lens, the starter tag device"},
+    {"id": "device_arc", "name": "Arc Emitter", "cost": 400, "detail": "Wider lens ring, cyan glow"},
+    {"id": "device_sun", "name": "Sun Emitter", "cost": 600, "detail": "Amber lens, warm trail"}
+  ],
+  "reticles": [
+    {"id": "ring", "name": "Ring", "cost": 0, "detail": "Round reticle"},
+    {"id": "dot", "name": "Dot", "cost": 0, "detail": "Small centre dot"},
+    {"id": "brackets", "name": "Brackets", "cost": 250, "detail": "Four corner brackets"}
+  ],
+  "themes": [
+    {"id": "mint", "name": "Mint", "cost": 0, "detail": "Default mint accents"},
+    {"id": "violet", "name": "Violet", "cost": 300, "detail": "Violet accents"},
+    {"id": "amber", "name": "Amber", "cost": 300, "detail": "Amber accents"}
+  ]
+}

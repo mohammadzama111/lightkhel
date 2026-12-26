@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "missions": [
+    {"id": "m_first_practice", "title": "Warm up", "detail": "Finish one practice round", "goal": 1, "metric": "practice_rounds", "reward_coins": 50, "reward_xp": 40},
+    {"id": "m_tag_25", "title": "Steady aim", "detail": "Tag 25 targets", "goal": 25, "metric": "tags", "reward_coins": 80, "reward_xp": 60},
+    {"id": "m_tag_100", "title": "Sharp eye", "detail": "Tag 100 targets", "goal": 100, "metric": "tags", "reward_coins": 200, "reward_xp": 150},
+    {"id": "m_time_challenge", "title": "Beat the clock", "detail": "Finish a Time Challenge", "goal": 1, "metric": "time_rounds", "reward_coins": 90, "reward_xp": 70},
+    {"id": "m_score_500", "title": "Five hundred", "detail": "Score 500 in one round", "goal": 500, "metric": "best_score", "reward_coins": 150, "reward_xp": 120},
+    {"id": "m_camera_mode", "title": "Into the room", "detail": "Play one Camera Mode round", "goal": 1, "metric": "camera_rounds", "reward_coins": 60, "reward_xp": 50},
+    {"id": "m_clean_round", "title": "No misses", "detail": "Finish a round with every tag landing", "goal": 1, "metric": "clean_rounds", "reward_coins": 120, "reward_xp": 100},
+    {"id": "m_lan_match", "title": "Together", "detail": "Play a LAN match", "goal": 1, "metric": "lan_rounds", "reward_coins": 100, "reward_xp": 80}
+  ]
+}

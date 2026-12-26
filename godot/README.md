@@ -1,29 +1,43 @@
-# LightKhel - native Godot build
+# LightTag Lite (working title) — Godot 4.7.2
 
-Native Android game (Godot 4.7.2, gl_compatibility, landscape). No WebView, no
-ARCore: the AR mode uses the phone camera feed plus the gyroscope only.
+Native Android light-tag game, built for entry-level 32-bit phones. Original assets only:
+every model, shader, sound and UI element in this project was made for it. See
+`ASSET_LICENSES.md`.
 
-## Run on a desktop
-```
-godot --path .                 # menu
-godot --path . -- --arena      # jump straight into the arena
-godot --path . -- --arena --selftest   # fires at the nearest drone, prints the result, quits
-godot --path . -- --shot=/tmp/out.png  # saves a still and quits
-```
+The master brief is the user's 21-section specification (`MASTER_GAME_SPEC.md`).
+Live state against that brief: `PROJECT_STATUS.md`.
 
-## Build the APK
-One file carrying both armeabi-v7a and arm64-v8a:
+## Run it
+
+```bash
+godot --path godot                       # boots to the menu
+godot --path godot -- --route=settings   # jump straight to a screen (dev helper)
+godot --path godot -- --arena            # jump into the arena (dev helper)
+godot --path godot scenes/menus/main_menu.tscn -- --shot=/tmp/menu.png   # still + quit
 ```
-KS_PATH=/path/release.keystore KS_ALIAS=lightkhel KS_PASS=... dev/build_apk.sh
-```
-`export_presets.cfg` keeps the keystore fields blank on purpose; the script fills
-them in at build time so no password is ever committed.
 
 ## Layout
-- `scripts/main.gd` - menu (LIGHTKHEL mark, tabs, three mode cards)
-- `scripts/arena.gd` - arena, first-person blaster, drone waves, HUD, audio
-- `assets/models/blaster.glb`, `assets/models/drone.glb` - own models, built in Blender
-- `assets/sfx/*.wav` - generated laser / empty / reload / hit sounds
-- `data/game_spec.json` - weapon, slot and mode numbers
 
-All art and audio here is original work made for this project.
+```
+scenes/boot/          boot scene (loads save + settings, then the menu)
+scenes/menus/         main menu, settings, profile, missions, rewards, loadout,
+                      gallery, upgrade_lab, leaderboard, how_to_play, credits
+scenes/gameplay/      classic_arena (camera-free), camera_mode (live preview)
+scenes/multiplayer/   lan_menu (Phase 5, clearly labelled as not implemented)
+scripts/autoload/     save, settings, profile, audio, performance, game, network, router
+scripts/ui/           screen frame, settings/profile/… screens, LKUI theme, upgrade lab
+scripts/gameplay/     arena and camera-mode logic
+data/                 targets.json, missions.json, cosmetics.json, progression.json
+dev/build_apk.sh      Android export (keystore injected from env into a temp copy)
+```
+
+## Export (Android)
+
+```bash
+export LIGHTKHEL_KEYSTORE=/path/release.keystore LIGHTKHEL_KEY_ALIAS=lightkhel \
+       LIGHTKHEL_KEY_PASS=... GODOT=/path/godot
+dev/build_apk.sh
+```
+
+The keystore and its password are never committed. The script copies the project to a temp
+directory, fills the signing fields there, exports, and deletes the temp copy.
