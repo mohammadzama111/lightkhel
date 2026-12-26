@@ -23,6 +23,11 @@ var _ammo_max := 45
 var _wave := 6
 var _inventory := 2
 var _gauge: Panel
+var _ammo_label: Label
+var _hp := {}
+var _score := 0
+var _score_label: Label
+var _laser: AudioStreamPlayer
 
 func _ready() -> void:
 	_camera_feed()
@@ -160,8 +165,13 @@ func _process(delta: float) -> void:
 		d.rotate_y(delta * 0.5)
 
 func _input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch and ev.pressed:
+		_fire()
+		return
 	if ev is InputEventMouseButton:
 		_drag = ev.pressed
+		if ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and ev.position.y > 200.0:
+			_fire()
 	elif ev is InputEventMouseMotion and _drag:
 		_yaw -= ev.relative.x * 0.004
 		_pitch = clamp(_pitch - ev.relative.y * 0.004, -1.1, 1.1)
@@ -181,7 +191,8 @@ func _hud() -> void:
 
 	# score under pause
 	var score := Label.new()
-	score.text = "170"
+	score.text = str(_score)
+	_score_label = score
 	score.position = Vector2(28, 84)
 	score.add_theme_font_override("font", LKUI.DISPLAY)
 	score.add_theme_font_size_override("font_size", 30)
@@ -243,11 +254,12 @@ func _hud() -> void:
 	track.add_theme_stylebox_override("panel", LKUI.box(Color(1, 1, 1, 0.16), 8))
 	layer.add_child(track)
 	_gauge = Panel.new()
-	_gauge.position = Vector2(0, 60)
+	_gauge.position = Vector2(0, 0)
 	_gauge.size = Vector2(16, 130)
 	_gauge.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 8))
 	track.add_child(_gauge)
 	var ammo := Label.new()
+	_ammo_label = ammo
 	ammo.text = "%d/%d" % [_ammo, _ammo_max]
 	ammo.position = Vector2(1120, 92)
 	ammo.size = Vector2(72, 26)
@@ -297,3 +309,84 @@ func _shot_arg() -> void:
 			get_viewport().get_texture().get_image().save_png(path)
 			print("SHOT ", path)
 			get_tree().quit()
+
+
+# ------------------------------------------------------------------ fire / tag
+func _fire() -> void:
+	if _ammo <= 0:
+		return
+	_ammo -= 1
+	if _ammo_label != null:
+		_ammo_label.text = "%d/%d" % [_ammo, _ammo_max]
+	if _gauge != null:
+		_gauge.size = Vector2(16, 190.0 * float(_ammo) / float(_ammo_max))
+	_play("res://assets/sfx/laser.wav")
+	var hit := _raycast()
+	if hit.is_empty():
+		return
+	var drone := hit.get("collider") as Node3D
+	if drone == null:
+		return
+	_burst(drone.global_position)
+	_hp[drone] = int(_hp.get(drone, 100)) - 100
+	if int(_hp[drone]) <= 0:
+		_drones.erase(drone)
+		drone.visible = false
+		_score += 100
+		if _score_label != null:
+			_score_label.text = str(_score)
+		_play("res://assets/sfx/hit.wav")
+
+func _raycast() -> Dictionary:
+	if _world == null or _cam == null:
+		return {}
+	var from := _cam.global_transform.origin
+	var to := from + (-_cam.global_transform.basis.z) * 40.0
+	return _world.world_3d.direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(from, to))
+
+func _burst(pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 24
+	p.lifetime = 0.5
+	p.one_shot = true
+	p.emitting = true
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 180.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 3.0
+	p.scale_amount_min = 0.04
+	p.scale_amount_max = 0.10
+	p.gravity = Vector3(0, -2.0, 0)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.05
+	mesh.height = 0.1
+	p.mesh = mesh
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color("#8cf9ec")
+	p.material_override = m
+	p.position = pos
+	_world.add_child(p)
+
+func _play(path: String) -> void:
+	if _laser == null:
+		_laser = AudioStreamPlayer.new()
+		add_child(_laser)
+	_laser.stream = load(path)
+	_laser.play()
+
+func _tag() -> void:
+	var best: Node3D = null
+	var bestd := 1e9
+	for d in _drones:
+		var dist: float = _cam.global_position.distance_to(d.global_position)
+		if dist < bestd:
+			bestd = dist
+			best = d
+	if best != null:
+		_score += 50
+		if _score_label != null:
+			_score_label.text = str(_score)
+		_burst(best.global_position)
+		_play("res://assets/sfx/hit.wav")

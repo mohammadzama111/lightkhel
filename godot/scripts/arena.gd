@@ -66,7 +66,10 @@ func _build_room() -> void:
 	e.background_color = Color("#e6eef3")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#e2ecf3")
-	e.ambient_light_energy = 1.15
+	e.ambient_light_energy = 0.95
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 0.48
+	e.tonemap_white = 4.0
 	e.glow_enabled = true
 	e.glow_intensity = 0.8
 	e.glow_bloom = 0.15
@@ -77,7 +80,7 @@ func _build_room() -> void:
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 1.05
+	sun.light_energy = 0.95
 	sun.rotation_degrees = Vector3(-58, -40, 0)
 	sun.light_color = Color("#ffffff")
 	sun.shadow_enabled = true
@@ -125,10 +128,10 @@ func _grid_line(pos: Vector3, size: Vector3) -> void:
 	m.mesh = bm
 	m.position = pos
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = C_MINT
-	mat.emission_enabled = true
-	mat.emission = C_MINT
-	mat.emission_energy_multiplier = 0.8
+	var dim := Color(0.18, 0.52, 0.46, 1.0)
+	mat.albedo_color = dim
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.55
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.material_override = mat
 	add_child(m)
@@ -152,10 +155,43 @@ func _crate(pos: Vector3) -> void:
 	m.mesh = bm
 	m.position = pos
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#1a2b4a")
-	mat.roughness = 0.8
+	mat.albedo_color = Color("#16233c")
+	mat.roughness = 0.75
+	mat.metallic = 0.15
 	m.material_override = mat
 	add_child(m)
+	# lid plate, edge trim and a corner brace so a crate reads as a crate
+	var lid := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(1.66, 0.10, 1.66)
+	lid.mesh = lm
+	lid.position = pos + Vector3(0, 0.83, 0)
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color("#20304f")
+	lmat.roughness = 0.6
+	lid.material_override = lmat
+	add_child(lid)
+	for sx in [-1.0, 1.0]:
+		var trim := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(0.06, 1.6, 0.06)
+		trim.mesh = tm
+		trim.position = pos + Vector3(sx * 0.78, 0, 0.78)
+		var tmat := StandardMaterial3D.new()
+		tmat.albedo_color = Color(0.18, 0.52, 0.46, 1.0)
+		tmat.roughness = 0.5
+		trim.material_override = tmat
+		add_child(trim)
+	var band := MeshInstance3D.new()
+	var bam := BoxMesh.new()
+	bam.size = Vector3(1.62, 0.12, 1.62)
+	band.mesh = bam
+	band.position = pos + Vector3(0, -0.2, 0)
+	var bamat := StandardMaterial3D.new()
+	bamat.albedo_color = Color(0.12, 0.18, 0.30)
+	bamat.roughness = 0.85
+	band.material_override = bamat
+	add_child(band)
 
 func _build_player() -> void:
 	cam = Camera3D.new()
