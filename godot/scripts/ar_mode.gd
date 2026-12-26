@@ -135,27 +135,27 @@ func _shadow_ring(parent: Node, p: Vector3) -> void:
 	# soft ground ring under each drone so it reads as standing in the room
 	var mi := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.34
-	torus.outer_radius = 0.42
+	torus.inner_radius = 0.20
+	torus.outer_radius = 0.26
 	torus.rings = 28
 	torus.ring_segments = 8
 	mi.mesh = torus
-	mi.position = Vector3(p.x, p.y - 0.62, p.z)
+	mi.position = Vector3(p.x, p.y - 0.52, p.z)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.18, 0.89, 0.72, 0.30)
+	mat.albedo_color = Color(0.18, 0.89, 0.72, 0.26)
 	mi.material_override = mat
 	parent.add_child(mi)
 	var pool := MeshInstance3D.new()
 	var disc := PlaneMesh.new()
-	disc.size = Vector2(0.8, 0.8)
+	disc.size = Vector2(0.55, 0.55)
 	pool.mesh = disc
-	pool.position = Vector3(p.x, p.y - 0.635, p.z)
+	pool.position = Vector3(p.x, p.y - 0.545, p.z)
 	var pm := StandardMaterial3D.new()
 	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	pm.albedo_color = Color(0, 0, 0, 0.16)
+	pm.albedo_color = Color(0, 0, 0, 0.13)
 	pool.material_override = pm
 	parent.add_child(pool)
 
@@ -423,5 +423,8 @@ func _selftest_arg() -> void:
 	var ammo_before := _ammo
 	_fire()
 	await get_tree().process_frame
-	print("SELFTEST drones_before=%d drones_after=%d ammo_before=%d ammo_after=%d score=%d" % [before, _drones.size(), ammo_before, _ammo, _score])
+	var score_after_fire := _score
+	_tag()
+	await get_tree().process_frame
+	print("SELFTEST drones_before=%d drones_after=%d ammo_before=%d ammo_after=%d score_after_fire=%d score_after_tag=%d" % [before, _drones.size(), ammo_before, _ammo, score_after_fire, _score])
 	get_tree().quit()
