@@ -32,6 +32,9 @@ var score := 0
 var _energy_fill: Panel
 var _ammo_segs: Array[Panel] = []
 var match_ctl: Node
+var orbs: Array[Node3D] = []
+var target_defs: Dictionary = {}
+var _orb_time := 0.0
 var match_seconds := 120.0
 var health := 100.0
 var wave := 1
@@ -50,6 +53,7 @@ var hud_health: Label
 var hud_wave: Label
 var hud_ammo: Label
 var hit_marker: ColorRect
+var _practice := false
 var _shot_path := ""
 var _frames := 0
 
@@ -60,6 +64,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			_shot_path = a.substr(7)
+	_practice = "--practice" in OS.get_cmdline_user_args() or GameManager.current_mode == "practice"
+	_load_targets()
 	_start_wave()
 	_start_match()
 	if "--selftest" in OS.get_cmdline_user_args():
@@ -214,7 +220,7 @@ func _build_blaster() -> void:
 	cam.add_child(rig)
 
 	var model: Node3D = BLASTER_MODEL.instantiate()
-	model.rotation_degrees = Vector3(-90, 0, 0)
+	model.rotation_degrees = Vector3(-90, 180, 0)
 	rig.add_child(model)
 
 	var muzzle := MeshInstance3D.new()
@@ -336,10 +342,106 @@ func _hud_label(parent: Control, pos: Vector2, text: String, size: int, col: Col
 	parent.add_child(l)
 	return l
 
+func _load_targets() -> void:
+	var f := FileAccess.open("res://data/targets.json", FileAccess.READ)
+	if f == null:
+		push_warning("arena: targets.json missing")
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		for t in parsed.get("targets", []):
+			target_defs[String(t.get("id", ""))] = t
+
 func _start_wave() -> void:
 	wave_pending = 3 + wave
 	for i in wave_pending:
 		_spawn_drone(i)
+	# orbs sit in the room between the drones, straight out of data/targets.json
+	var pool := ["orb_basic", "orb_basic", "orb_moving"]
+	if wave % 3 == 0:
+		pool.append("orb_bonus")
+	for i in 2 + wave:
+		_spawn_orb(String(pool[i % pool.size()]))
+
+func _spawn_orb(id: String) -> void:
+	if not target_defs.has(id):
+		return
+	var def: Dictionary = target_defs[id]
+	var col := Color(String(def.get("colour", "#7ef7ea")))
+	var size := float(def.get("size", 0.45))
+	var orb := Node3D.new()
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = size * 0.5
+	sm.height = size
+	sm.radial_segments = 16
+	sm.rings = 8
+	mi.mesh = sm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	orb.add_child(mi)
+	mi.material_override = mat
+	var halo := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = size * 0.62
+	tm.outer_radius = size * 0.72
+	tm.rings = 20
+	tm.ring_segments = 6
+	halo.mesh = tm
+	halo.rotation_degrees = Vector3(90, 0, 0)
+	halo.material_override = mat
+	orb.add_child(halo)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = maxf(size * 0.6, 0.3)
+	cs.shape = sphere
+	body.add_child(cs)
+	orb.add_child(body)
+	# keep orbs down-range of the player so they are always in play, not behind the camera
+	var ang := deg_to_rad(randf_range(-52.0, 52.0))
+	var dist := 5.0 + randf() * 5.5
+	var origin := cam.global_position if cam != null else Vector3.ZERO
+	orb.position = Vector3(
+		clampf(origin.x + sin(ang) * dist, -ROOM + 2.0, ROOM - 2.0),
+		1.25 + randf() * 1.1,
+		clampf(origin.z - cos(ang) * dist, -ROOM + 2.0, ROOM - 2.0))
+	orb.set_meta("hp", int(def.get("hp", 1)))
+	orb.set_meta("target_id", id)
+	orb.set_meta("points", int(def.get("points", 10)))
+	orb.set_meta("speed", float(def.get("speed", 0.0)))
+	orb.set_meta("phase", randf() * TAU)
+	orb.set_meta("base", orb.position)
+	add_child(orb)
+	orbs.append(orb)
+
+func _update_orbs(delta: float) -> void:
+	_orb_time += delta
+	for o in orbs:
+		if not is_instance_valid(o):
+			continue
+		var sp := float(o.get_meta("speed", 0.0))
+		var ph := float(o.get_meta("phase", 0.0))
+		var base: Vector3 = o.get_meta("base", o.position)
+		o.position = base + Vector3(sin(_orb_time * sp + ph) * 1.6,
+			sin(_orb_time * 1.7 + ph) * 0.18, cos(_orb_time * sp * 0.7 + ph) * 1.2)
+		o.rotate_y(delta * 0.9)
+
+func _pop_orb(o: Node3D) -> void:
+	var id := String(o.get_meta("target_id", "orb_basic"))
+	var pts := int(o.get_meta("points", 10))
+	var at := o.global_position
+	orbs.erase(o)
+	o.queue_free()
+	_death_fx(at)
+	if match_ctl != null:
+		match_ctl.register_tag(id, pts)
+	score += pts
+	_update_hud()
+	if drones.is_empty() and orbs.is_empty():
+		wave += 1
+		_start_wave()
 
 func _spawn_drone(i: int) -> void:
 	var d := Node3D.new()
@@ -441,6 +543,7 @@ func _selftest() -> void:
 func _process(delta: float) -> void:
 	_update_look(delta)
 	_update_drones(delta)
+	_update_orbs(delta)
 	firing_cool = max(0.0, firing_cool - delta)
 	if reloading and firing_cool <= 0.0:
 		reloading = false
@@ -499,7 +602,33 @@ func _start_match() -> void:
 	add_child(match_ctl)
 	match_ctl.tick.connect(_on_match_tick)
 	match_ctl.finished.connect(_on_match_finished)
-	match_ctl.start("solo", match_seconds)
+	if _practice:
+		match_seconds = 300.0
+	match_ctl.start("practice" if _practice else "solo", match_seconds)
+	if _practice:
+		_practice_hints()
+
+func _practice_hints() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var box := Panel.new()
+	box.position = Vector2(56, 556)
+	box.size = Vector2(640, 128)
+	box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.86), 14, Color(1, 1, 1, 0.12), 1))
+	layer.add_child(box)
+	var title := Label.new()
+	title.text = "PRACTICE"
+	title.position = Vector2(18, 10)
+	title.add_theme_font_override("font", LKUI.DISPLAY)
+	title.add_theme_font_size_override("font_size", 22)
+	box.add_child(title)
+	var body := Label.new()
+	body.text = "Drag to look  ·  aim the ring at an orb  ·  tap TAG to tag it\nNo rush: this round runs 5 minutes and nothing ends early. Pause is top-left."
+	body.position = Vector2(18, 44)
+	body.size = Vector2(604, 70)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 15)
+	box.add_child(body)
 
 func _on_match_tick(remaining: float) -> void:
 	if hud_wave != null:
@@ -543,6 +672,14 @@ func _fire() -> void:
 			drone = probe
 			break
 		probe = probe.get_parent()
+	if drone != null and drone.has_meta("target_id"):
+		var ohp: int = int(drone.get_meta("hp", 1)) - 1
+		drone.set_meta("hp", ohp)
+		sfx_hit.play()
+		_flash_hit()
+		if ohp <= 0:
+			_pop_orb(drone)
+		return
 	if drone != null:
 		var hp: float = float(drone.get_meta("hp")) - HIT_DAMAGE
 		drone.set_meta("hp", hp)
@@ -644,7 +781,7 @@ func _kill_drone(d: Node3D) -> void:
 	_death_fx(at)
 	score += 100
 	_update_hud()
-	if drones.is_empty():
+	if drones.is_empty() and orbs.is_empty():
 		wave += 1
 		_start_wave()
 		_update_hud()

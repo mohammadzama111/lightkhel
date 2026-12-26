@@ -88,13 +88,13 @@ func _overlay_3d() -> void:
 	e.background_mode = Environment.BG_CLEAR_COLOR
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#e8f1f8")
-	e.ambient_light_energy = 2.2
+	e.ambient_light_energy = 1.15
 	env.environment = e
 	_world.add_child(env)
 
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-32, 28, 0)
-	key.light_energy = 1.5
+	key.light_energy = 1.15
 	_world.add_child(key)
 
 	_cam = Camera3D.new()
@@ -104,9 +104,9 @@ func _overlay_3d() -> void:
 
 	# first-person blaster, held low-right
 	var gun := BLASTER.instantiate() as Node3D
-	gun.scale = Vector3(0.50, 0.50, 0.50)
-	gun.position = Vector3(0.29, -0.23, -0.62)
-	gun.rotation_degrees = Vector3(-94, 0, 0)
+	gun.scale = Vector3(0.40, 0.40, 0.40)
+	gun.position = Vector3(0.27, -0.185, -0.62)
+	gun.rotation_degrees = Vector3(-94, 180, 0)
 	_cam.add_child(gun)
 
 	for p in [Vector3(-0.9, 1.1, -2.6), Vector3(0.9, 1.35, -3.2), Vector3(0.1, 0.95, -4.1)]:
