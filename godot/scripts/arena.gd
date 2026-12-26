@@ -1,0 +1,430 @@
+extends Node3D
+## LightKhel arena: first-person blaster, SOLO drone waves, HUD.
+## Everything is built in code so the whole slice lives in one reviewable file.
+
+const C_MINT := Color("#2fe3b6")
+const C_GOLD := Color("#f0b429")
+const C_TEXT := Color("#e8eefb")
+const C_MUTED := Color("#93a4c2")
+const C_DANGER := Color("#ff5c5c")
+
+const ROOM := 16.0
+const EYE := 1.62
+const DRONE_HP := 300.0
+const HIT_DAMAGE := 100.0
+
+const BLASTER_MODEL := preload("res://assets/models/blaster.glb")
+const DRONE_MODEL := preload("res://assets/models/drone.glb")
+
+const SFX_FIRE := preload("res://assets/sfx/laser.wav")
+const SFX_EMPTY := preload("res://assets/sfx/empty.wav")
+const SFX_RELOAD := preload("res://assets/sfx/reload.wav")
+const SFX_HIT := preload("res://assets/sfx/hit.wav")
+
+var cam: Camera3D
+var yaw := 0.0
+var pitch := 0.0
+var drones: Array[Node3D] = []
+var score := 0
+var health := 100.0
+var wave := 1
+var ammo := 30
+var mag := 30
+var reloading := false
+var sfx_fire: AudioStreamPlayer
+var sfx_empty: AudioStreamPlayer
+var sfx_reload: AudioStreamPlayer
+var sfx_hit: AudioStreamPlayer
+var _muzzle_node: MeshInstance3D
+var firing_cool := 0.0
+var wave_pending := 0
+var hud_score: Label
+var hud_health: Label
+var hud_wave: Label
+var hud_ammo: Label
+var hit_marker: ColorRect
+var _shot_path := ""
+var _frames := 0
+
+func _ready() -> void:
+	_build_room()
+	_build_player()
+	_build_hud()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shot="):
+			_shot_path = a.substr(7)
+	_start_wave()
+	if "--selftest" in OS.get_cmdline_user_args():
+		_selftest()
+
+func _build_room() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("#070a14")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#2a3b5c")
+	e.ambient_light_energy = 0.9
+	e.glow_enabled = true
+	e.glow_intensity = 0.6
+	env.environment = e
+	add_child(env)
+
+	var sun := DirectionalLight3D.new()
+	sun.light_energy = 0.9
+	sun.rotation_degrees = Vector3(-58, -40, 0)
+	add_child(sun)
+
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(ROOM * 2, ROOM * 2)
+	var floor := MeshInstance3D.new()
+	floor.mesh = floor_mesh
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color("#0d1526")
+	fm.metallic = 0.1
+	fm.roughness = 0.85
+	floor.material_override = fm
+	add_child(floor)
+
+	# glowing floor grid lines, cheap and readable at phone size
+	for i in 9:
+		var x := -ROOM + float(i) * (ROOM * 2.0 / 8.0)
+		_grid_line(Vector3(x, 0.01, 0), Vector3(0.06, 0.01, ROOM * 2))
+		var z := -ROOM + float(i) * (ROOM * 2.0 / 8.0)
+		_grid_line(Vector3(0, 0.01, z), Vector3(ROOM * 2, 0.01, 0.06))
+
+	_wall(Vector3(0, 3, -ROOM), Vector3(ROOM * 2, 6, 0.4))
+	_wall(Vector3(0, 3, ROOM), Vector3(ROOM * 2, 6, 0.4))
+	_wall(Vector3(-ROOM, 3, 0), Vector3(0.4, 6, ROOM * 2))
+	_wall(Vector3(ROOM, 3, 0), Vector3(0.4, 6, ROOM * 2))
+
+	for p in [Vector3(-6, 0.8, -6), Vector3(6, 0.8, -5), Vector3(0, 0.8, -9), Vector3(-8, 0.8, 3)]:
+		_crate(p)
+
+func _grid_line(pos: Vector3, size: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	m.mesh = bm
+	m.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = C_MINT
+	mat.emission_enabled = true
+	mat.emission = C_MINT
+	mat.emission_energy_multiplier = 0.8
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material_override = mat
+	add_child(m)
+
+func _wall(pos: Vector3, size: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	m.mesh = bm
+	m.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#111c33")
+	mat.roughness = 0.9
+	m.material_override = mat
+	add_child(m)
+
+func _crate(pos: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.6, 1.6, 1.6)
+	m.mesh = bm
+	m.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#1a2b4a")
+	mat.roughness = 0.8
+	m.material_override = mat
+	add_child(m)
+
+func _build_player() -> void:
+	cam = Camera3D.new()
+	cam.position = Vector3(0, EYE, 6)
+	cam.fov = 78.0
+	add_child(cam)
+	_build_blaster()
+
+func _build_blaster() -> void:
+	# First-person blaster: own model, built in Blender, held right of centre.
+	var rig := Node3D.new()
+	rig.position = Vector3(0.25, -0.235, -0.52)
+	rig.scale = Vector3(0.70, 0.70, 0.70)
+	cam.add_child(rig)
+
+	var model: Node3D = BLASTER_MODEL.instantiate()
+	rig.add_child(model)
+
+	var muzzle := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.022
+	sm.height = 0.044
+	muzzle.mesh = sm
+	muzzle.position = Vector3(0, 0.012, -0.37)
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = C_MINT
+	mm.emission_enabled = true
+	mm.emission = C_MINT
+	mm.emission_energy_multiplier = 3.0
+	muzzle.material_override = mm
+	muzzle.visible = false
+	rig.add_child(muzzle)
+	_muzzle_node = muzzle
+
+	var lamp := OmniLight3D.new()
+	lamp.light_color = C_MINT
+	lamp.light_energy = 0.5
+	lamp.omni_range = 1.6
+	lamp.position = Vector3(0, 0.05, -0.2)
+	rig.add_child(lamp)
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(root)
+
+	hud_score = _hud_label(root, Vector2(28, 22), "SCORE  0", 20, C_TEXT)
+	hud_health = _hud_label(root, Vector2(28, 52), "HEALTH  100", 14, C_MINT)
+	hud_wave = _hud_label(root, Vector2(560, 22), "WAVE 1", 18, C_GOLD)
+	hud_wave.size = Vector2(160, 30)
+	hud_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_ammo = _hud_label(root, Vector2(1090, 22), "30 / 30", 20, C_TEXT)
+	hud_ammo.size = Vector2(160, 30)
+	hud_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	var cross := ColorRect.new()
+	cross.color = Color(1, 1, 1, 0.85)
+	cross.position = Vector2(638, 358)
+	cross.size = Vector2(4, 4)
+	root.add_child(cross)
+
+	hit_marker = ColorRect.new()
+	hit_marker.color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.0)
+	hit_marker.position = Vector2(626, 346)
+	hit_marker.size = Vector2(28, 28)
+	root.add_child(hit_marker)
+
+	var fire := Button.new()
+	fire.text = "FIRE"
+	fire.position = Vector2(1120, 600)
+	fire.custom_minimum_size = Vector2(130, 90)
+	fire.add_theme_font_size_override("font_size", 18)
+	var fs := StyleBoxFlat.new()
+	fs.bg_color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.18)
+	fs.set_corner_radius_all(45)
+	fs.border_color = C_MINT
+	fs.set_border_width_all(2)
+	fire.add_theme_stylebox_override("normal", fs)
+	fire.button_down.connect(_fire)
+
+	sfx_fire = _sfx_player(SFX_FIRE, -4.0)
+	sfx_empty = _sfx_player(SFX_EMPTY, -8.0)
+	sfx_reload = _sfx_player(SFX_RELOAD, -6.0)
+	sfx_hit = _sfx_player(SFX_HIT, -3.0)
+	root.add_child(fire)
+
+func _hud_label(parent: Control, pos: Vector2, text: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	parent.add_child(l)
+	return l
+
+func _start_wave() -> void:
+	wave_pending = 3 + wave
+	for i in wave_pending:
+		_spawn_drone(i)
+
+func _spawn_drone(i: int) -> void:
+	var d := Node3D.new()
+	var model: Node3D = DRONE_MODEL.instantiate()
+	model.scale = Vector3(1.05, 1.05, 1.05)
+	d.add_child(model)
+	_soften_metal(model)
+	# a small light so the drone reads at distance in the dark room
+	var glow := OmniLight3D.new()
+	glow.light_color = Color("#ff4d8d")
+	glow.light_energy = 0.9
+	glow.omni_range = 2.6
+	d.add_child(glow)
+	# spawn on a ring around the PLAYER, never next to them
+	var ang := float(i) / float(max(1, wave_pending)) * TAU + randf() * 0.5
+	var dist := 9.0 + float(i % 3) * 2.0
+	var origin := cam.global_position if cam != null else Vector3.ZERO
+	d.position = Vector3(origin.x + cos(ang) * dist, 1.5 + 0.3 * float(i % 2), origin.z + sin(ang) * dist)
+	d.position.x = clamp(d.position.x, -ROOM + 2.0, ROOM - 2.0)
+	d.position.z = clamp(d.position.z, -ROOM + 2.0, ROOM - 2.0)
+	var hitbox := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 0.34
+	cs.shape = shape
+	hitbox.add_child(cs)
+	d.add_child(hitbox)
+	d.set_meta("hp", DRONE_HP)
+	d.set_meta("phase", randf() * TAU)
+	add_child(d)
+	drones.append(d)
+
+func _soften_metal(root: Node) -> void:
+	# gl_compatibility has no reflection probe here, so a highly metallic surface reads
+	# almost black. Ease metallic down and lift the albedo so the model stays visible.
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var src := m.get_active_material(i)
+			if src == null:
+				continue
+			var mat := src.duplicate() as StandardMaterial3D
+			if mat == null:
+				continue
+			mat.metallic = minf(mat.metallic, 0.25)
+			mat.roughness = clampf(mat.roughness, 0.35, 0.7)
+			m.set_surface_override_material(i, mat)
+
+func _selftest() -> void:
+	# Aim at the nearest drone, fire three times, and report what actually happened.
+	await get_tree().process_frame
+	var target: Node3D = null
+	var best := 1e9
+	for d in drones:
+		var dist: float = d.global_position.distance_to(cam.global_position)
+		if dist < best:
+			best = dist
+			target = d
+	if target == null:
+		print("SELFTEST no drones")
+		get_tree().quit()
+		return
+	var hp0: float = float(target.get_meta("hp"))
+	cam.look_at(target.global_position, Vector3.UP)
+	for i in 3:
+		if not is_instance_valid(target):
+			break
+		cam.look_at(target.global_position, Vector3.UP)
+		_fire()
+		await get_tree().create_timer(0.14).timeout
+	print("SELFTEST drone_hp_before=%.0f drone_hp_after=%.0f score=%d ammo=%d alive=%s" % [
+		hp0, float(target.get_meta("hp")) if is_instance_valid(target) else -1.0,
+		score, ammo, str(is_instance_valid(target))])
+	get_tree().quit()
+
+func _process(delta: float) -> void:
+	_update_look(delta)
+	_update_drones(delta)
+	firing_cool = max(0.0, firing_cool - delta)
+	if reloading and firing_cool <= 0.0:
+		reloading = false
+		ammo = mag
+		sfx_reload.play()
+		_update_hud()
+	if _shot_path != "":
+		_frames += 1
+		if _frames == 24:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(_shot_path)
+			print("SHOT ", _shot_path)
+			get_tree().quit()
+
+func _update_look(delta: float) -> void:
+	var kb := Vector2(
+		float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT)),
+		float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP))
+	)
+	if kb != Vector2.ZERO:
+		yaw -= kb.x * 2.2 * delta
+		pitch -= kb.y * 1.6 * delta
+	pitch = clamp(pitch, -1.2, 1.2)
+	cam.rotation = Vector3(pitch, yaw, 0)
+
+func _update_drones(delta: float) -> void:
+	for d in drones:
+		if not is_instance_valid(d):
+			continue
+		var phase: float = float(d.get_meta("phase"))
+		phase += delta
+		d.set_meta("phase", phase)
+		d.rotate_y(delta * 1.1)
+		d.position.y = 1.5 + 0.12 * sin(phase * 2.2)
+		var to := cam.global_position - d.global_position
+		to.y = 0
+		if to.length() > 1.2:
+			d.global_position += to.normalized() * 1.9 * delta
+		d.global_position.y = 1.5 + sin(phase * 2.0) * 0.22
+		if d.global_position.distance_to(cam.global_position) < 1.4:
+			health = max(0.0, health - 14.0 * delta)
+			_update_hud()
+
+func _sfx_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.volume_db = db
+	add_child(p)
+	return p
+
+func _fire() -> void:
+	if reloading or firing_cool > 0.0:
+		return
+	if ammo <= 0:
+		reloading = true
+		firing_cool = 1.6
+		sfx_empty.play()
+		_update_hud()
+		return
+	ammo -= 1
+	firing_cool = 0.11
+	sfx_fire.play()
+	if _muzzle_node != null:
+		_muzzle_node.visible = true
+		get_tree().create_timer(0.05).timeout.connect(func(): if is_instance_valid(_muzzle_node): _muzzle_node.visible = false)
+	_update_hud()
+	var from := cam.global_position
+	var to := from + (-cam.global_transform.basis.z) * 60.0
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var node: Node = hit.get("collider")
+	var drone: Node3D = null
+	var probe: Node = node
+	while probe != null:
+		if probe.has_meta("hp"):
+			drone = probe
+			break
+		probe = probe.get_parent()
+	if drone != null:
+		var hp: float = float(drone.get_meta("hp")) - HIT_DAMAGE
+		drone.set_meta("hp", hp)
+		sfx_hit.play()
+		_flash_hit()
+		if hp <= 0.0:
+			_kill_drone(drone)
+
+func _flash_hit() -> void:
+	hit_marker.color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9)
+	var tw := create_tween()
+	tw.tween_property(hit_marker, "color:a", 0.0, 0.25)
+
+func _kill_drone(d: Node3D) -> void:
+	drones.erase(d)
+	d.queue_free()
+	score += 100
+	_update_hud()
+	if drones.is_empty():
+		wave += 1
+		_start_wave()
+		_update_hud()
+
+func _update_hud() -> void:
+	hud_score.text = "SCORE  %d" % score
+	hud_health.text = "HEALTH  %d" % int(health)
+	hud_wave.text = "WAVE %d" % wave
+	hud_ammo.text = "%d / %d" % [ammo, mag]
