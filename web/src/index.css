@@ -110,9 +110,9 @@ button, input {
 
 .nav-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 14px 0;
-  overflow-x: auto;
   padding-bottom: 4px;
 }
 
@@ -1173,20 +1173,22 @@ input[type='text'], input[type='url'] {
   font-size: 0.75rem;
   font-weight: 800;
   pointer-events: none;
+  max-width: 48vw;
+  white-space: nowrap;
   animation: pulse-edge 0.7s infinite alternate;
 }
 
-.edge-indicator.left { left: 10px; }
-.edge-indicator.right { right: 10px; }
+.edge-indicator.left { left: 10px; top: 34%; }
+.edge-indicator.right { right: 10px; top: 41%; }
 .edge-indicator.top {
-  top: 86px;
+  top: 118px;
   left: 50%;
   transform: translateX(-50%);
   animation: pulse-edge-x 0.7s infinite alternate;
 }
 .edge-indicator.bottom {
   top: auto;
-  bottom: 120px;
+  bottom: 200px;
   left: 50%;
   transform: translateX(-50%);
   animation: pulse-edge-x 0.7s infinite alternate;
@@ -1265,4 +1267,37 @@ input[type='text'], input[type='url'] {
   color: #0e1730;
   font-size: 0.76rem;
   font-weight: 800;
+}
+
+
+/* Native form controls follow the dark theme */
+select,
+.form-group select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-soft);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font: inherit;
+}
+
+select option {
+  background: #0e1730;
+  color: var(--text);
+}
+
+/* Motion primitives (respect reduced motion) */
+.lk-btn:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) {
+  .lk-btn:active { transform: none; }
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+@keyframes lk-fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes lk-rise { from { transform: translateY(18px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+
+@media (max-width: 480px) {
+  .edge-indicator { font-size: 0.68rem; padding: 7px 9px; max-width: 52vw; }
+  .edge-indicator.top { top: 116px; }
+  .edge-indicator.bottom { bottom: 190px; }
 }
