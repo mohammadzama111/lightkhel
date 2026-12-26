@@ -555,60 +555,67 @@ func _mesh_aabb(n: Node) -> AABB:
 	return out
 
 func _mask(parent: Node, pos: Vector3, flip: float) -> void:
+	# angular squad mask: extruded silhouette with a rim wall, glowing eye slits and a crest
 	var g := Node3D.new()
 	g.position = pos
-	g.rotation_degrees = Vector3(0, 22 * flip, 0)
+	g.rotation_degrees = Vector3(0, 16 * flip, 0)
+	g.scale = Vector3(1.15 * flip, 1.15, 1.15)
 	parent.add_child(g)
+	var outline := [
+		Vector2(-0.30, 0.34), Vector2(-0.10, 0.44), Vector2(0.10, 0.44), Vector2(0.30, 0.34),
+		Vector2(0.35, 0.10), Vector2(0.26, -0.08), Vector2(0.29, -0.28), Vector2(0.10, -0.40),
+		Vector2(0.0, -0.47), Vector2(-0.10, -0.40), Vector2(-0.29, -0.28), Vector2(-0.26, -0.08),
+		Vector2(-0.35, 0.10),
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := Vector3(0.0, 0.0, 0.12)
+	var n := outline.size()
+	for i in n:
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[(i + 1) % n]
+		st.add_vertex(c)
+		st.add_vertex(Vector3(a.x, a.y, 0.02))
+		st.add_vertex(Vector3(b.x, b.y, 0.02))
+		var ai := a * 0.90
+		var bi := b * 0.90
+		st.add_vertex(Vector3(a.x, a.y, 0.02))
+		st.add_vertex(Vector3(ai.x, ai.y, -0.16))
+		st.add_vertex(Vector3(bi.x, bi.y, -0.16))
+		st.add_vertex(Vector3(a.x, a.y, 0.02))
+		st.add_vertex(Vector3(bi.x, bi.y, -0.16))
+		st.add_vertex(Vector3(b.x, b.y, 0.02))
 	var shell := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.10
-	cone.bottom_radius = 0.30
-	cone.height = 0.70
-	cone.radial_segments = 5
-	shell.mesh = cone
-	shell.rotation_degrees = Vector3(90, 0, 0)
+	shell.mesh = st.commit()
 	var sm := StandardMaterial3D.new()
-	sm.albedo_color = Color("#6f5bd6") if flip > 0 else Color("#4d43ad")
-	sm.metallic = 0.2
-	sm.roughness = 0.45
+	sm.albedo_color = Color("#7b63e8") if flip > 0 else Color("#5a4bc4")
+	sm.metallic = 0.45
+	sm.roughness = 0.32
 	sm.emission_enabled = true
-	sm.emission = Color("#3a2f8a")
-	sm.emission_energy_multiplier = 0.5
+	sm.emission = Color("#3b2d9c")
+	sm.emission_energy_multiplier = 0.45
+	sm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	shell.material_override = sm
 	g.add_child(shell)
-	for sx in [-0.14, 0.14]:
+	for sx in [-1.0, 1.0]:
 		var eye := MeshInstance3D.new()
 		var bx := BoxMesh.new()
-		bx.size = Vector3(0.17, 0.055, 0.05)
+		bx.size = Vector3(0.17, 0.055, 0.04)
 		eye.mesh = bx
-		eye.position = Vector3(sx * flip, 0.04, 0.32)
-		eye.rotation_degrees = Vector3(0, 0, 14 * sx * 10.0 * flip)
+		eye.position = Vector3(0.15 * sx, 0.11, 0.10)
+		eye.rotation_degrees = Vector3(0, 0, -14 * sx)
 		var em := StandardMaterial3D.new()
 		em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		em.albedo_color = Color("#8cf9ec")
 		eye.material_override = em
 		g.add_child(eye)
-	# brow plate + jaw so the shape reads as a face, not a box
-	var brow := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.46, 0.10, 0.10)
-	brow.mesh = bm
-	brow.position = Vector3(0, 0.16, 0.26)
-	brow.rotation_degrees = Vector3(-16, 0, 0)
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color("#8b74f0") if flip > 0 else Color("#6a5cc8")
-	bmat.metallic = 0.35
-	bmat.roughness = 0.35
-	brow.material_override = bmat
-	g.add_child(brow)
-	var jaw := MeshInstance3D.new()
-	var jm := BoxMesh.new()
-	jm.size = Vector3(0.30, 0.16, 0.12)
-	jaw.mesh = jm
-	jaw.position = Vector3(0, -0.22, 0.24)
-	jaw.rotation_degrees = Vector3(12, 0, 0)
-	jaw.material_override = bmat
-	g.add_child(jaw)
+	var crest := MeshInstance3D.new()
+	var cb := BoxMesh.new()
+	cb.size = Vector3(0.09, 0.22, 0.10)
+	crest.mesh = cb
+	crest.position = Vector3(0, 0.46, 0.04)
+	crest.material_override = sm
+	g.add_child(crest)
 
 func _bolt(parent: Node, pos: Vector3) -> void:
 	var st := SurfaceTool.new()
