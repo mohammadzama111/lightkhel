@@ -9,7 +9,7 @@ const C_MINT := Color("#2fe3b6")
 const C_GOLD := Color("#f0b429")
 const C_PANEL := Color(0.06, 0.12, 0.22, 0.96)
 const C_LINE := Color(0.22, 0.38, 0.60, 0.6)
-const BLASTER := preload("res://assets/models/blaster.glb")
+const BLASTER := preload("res://assets/models/emitter.glb")
 
 const SLOTS := ["OPTIC", "EMITTER", "LENS", "HOUSING", "FRONT GRIP", "DEVICE", "CELL", "REST", "SWITCH"]
 const STATS := [
@@ -50,6 +50,9 @@ var _level_max := 10
 var _title: Label
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--upg-test":
+			_upgrade_selftest()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--slot="):
 			_active = clampi(int(a.substr(7)), 0, SLOTS.size() - 1)
@@ -399,12 +402,40 @@ func _refresh() -> void:
 
 func _on_slot(i: int) -> void:
 	_active = i
-	_level = 1
+	_load_levels()
 	_refresh()
 
 func _level_up(d: int) -> void:
 	_level = clampi(_level + d, 1, _level_max)
+	_save_levels()
 	_table_fill()
+
+# upgrade levels live in the save file, one per slot, so they survive a restart
+func _upgrade_selftest() -> void:
+	await get_tree().process_frame
+	var slot := 2
+	_on_slot(slot)
+	var before := _level
+	_level_up(1)
+	_level_up(1)
+	var saved := int(_levels().get("slot_%d" % slot, -1))
+	_level = 1
+	_on_slot(slot)
+	var restored := _level
+	print("UPG_TEST slot=%d before=%d saved=%d restored=%d pass=%s" % [slot, before, saved, restored, str(saved == before + 2 and restored == saved)])
+	get_tree().quit()
+
+func _levels() -> Dictionary:
+	return SaveManager.section("upgrades")
+
+func _save_levels() -> void:
+	var lv := _levels()
+	lv["slot_%d" % _active] = _level
+	SaveManager.put_section("upgrades", lv)
+	SaveManager.save_game()
+
+func _load_levels() -> void:
+	_level = int(_levels().get("slot_%d" % _active, 1))
 
 func _shot_arg() -> void:
 	for a in OS.get_cmdline_user_args():

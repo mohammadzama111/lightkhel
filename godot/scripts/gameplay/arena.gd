@@ -25,6 +25,35 @@ const SFX_RELOAD := preload("res://assets/sfx/reload.wav")
 const SFX_HIT := preload("res://assets/sfx/hit.wav")
 
 var cam: Camera3D
+var accent := C_MINT
+var _reticle_kind := "ring"
+var _device_skin := "device_default"
+const SKIN_LENS := {
+	"device_default": Color(0.85, 0.97, 1.0),
+	"device_arc": Color(0.37, 0.88, 1.0),
+	"device_sun": Color(1.0, 0.69, 0.33),
+}
+
+# what the player picked in the loadout screen, applied to the round
+func _apply_loadout() -> void:
+	var lo: Dictionary = ProfileManager.loadout()
+	match String(lo.get("theme", "mint")):
+		"violet": accent = Color("#8f7bff")
+		"amber": accent = Color("#ffb054")
+		_: accent = accent
+	_reticle_kind = String(lo.get("reticle", "ring"))
+	_device_skin = String(lo.get("device", "device_default"))
+	# dev overrides so a still can show each variant without touching the save
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--theme="):
+			match a.substr(8):
+				"violet": accent = Color("#8f7bff")
+				"amber": accent = Color("#ffb054")
+				_: accent = accent
+		elif a.begins_with("--reticle="):
+			_reticle_kind = a.substr(10)
+		elif a.begins_with("--device="):
+			_device_skin = a.substr(9)
 var yaw := 0.0
 var pitch := 0.0
 var drones: Array[Node3D] = []
@@ -58,6 +87,7 @@ var _shot_path := ""
 var _frames := 0
 
 func _ready() -> void:
+	_apply_loadout()
 	_build_room()
 	_build_player()
 	_build_hud()
@@ -78,10 +108,10 @@ func _build_room() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#e6eef3")
+	e.background_color = Color("#dbe6ef")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#e2ecf3")
-	e.ambient_light_energy = 0.95
+	e.ambient_light_color = Color("#dbe7f0")
+	e.ambient_light_energy = 0.88
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 0.48
 	e.tonemap_white = 4.0
@@ -89,13 +119,13 @@ func _build_room() -> void:
 	e.glow_intensity = 0.8
 	e.glow_bloom = 0.15
 	e.fog_enabled = true
-	e.fog_light_color = Color("#cfdae3")
-	e.fog_density = 0.004
+	e.fog_light_color = Color("#c3d2de")
+	e.fog_density = 0.0035
 	env.environment = e
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 0.95
+	sun.light_energy = 1.30
 	sun.rotation_degrees = Vector3(-58, -40, 0)
 	sun.light_color = Color("#ffffff")
 	sun.shadow_enabled = true
@@ -135,6 +165,45 @@ func _build_room() -> void:
 
 	for p in [Vector3(-6, 0.8, -6), Vector3(6, 0.8, -5), Vector3(0, 0.8, -9), Vector3(-8, 0.8, 3)]:
 		_crate(p)
+	_ceiling()
+	_ceiling_strips()
+	# one cooler light deep in the room so the far wall is not a flat plane
+	var deep := OmniLight3D.new()
+	deep.position = Vector3(0, 4.2, -9.5)
+	deep.light_color = Color("#9fd8ff")
+	deep.light_energy = 2.2
+	deep.omni_range = 22.0
+	deep.omni_attenuation = 1.2
+	add_child(deep)
+
+func _ceiling() -> void:
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(ROOM * 2, 0.2, ROOM * 2)
+	m.mesh = bm
+	m.position = Vector3(0, 6.05, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#aebdca")
+	mat.roughness = 0.95
+	m.material_override = mat
+	add_child(m)
+
+func _ceiling_strips() -> void:
+	# thin emissive bars overhead: cheap depth, and they give the floor something to catch
+	for z in [-7.5, -2.5, 2.5, 7.5]:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(ROOM * 1.6, 0.08, 0.28)
+		m.mesh = bm
+		m.position = Vector3(0, 5.7, z)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.62, 1.0, 0.92)
+		mat.emission_enabled = true
+		mat.emission = Color(0.45, 0.95, 0.85)
+		mat.emission_energy_multiplier = 2.4
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.material_override = mat
+		add_child(m)
 
 func _grid_line(pos: Vector3, size: Vector3) -> void:
 	var m := MeshInstance3D.new()
@@ -157,9 +226,8 @@ func _wall(pos: Vector3, size: Vector3) -> void:
 	bm.size = size
 	m.mesh = bm
 	m.position = pos
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#111c33")
-	mat.roughness = 0.9
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/shaders/arena_wall.gdshader")
 	m.material_override = mat
 	add_child(m)
 
@@ -225,6 +293,21 @@ func _build_blaster() -> void:
 	var model: Node3D = BLASTER_MODEL.instantiate()
 	model.rotation_degrees = Vector3(-90, 180, 0)
 	rig.add_child(model)
+	var lens_col: Color = SKIN_LENS.get(_device_skin, SKIN_LENS["device_default"])
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var src: Material = (mi as MeshInstance3D).get_active_material(0)
+		if src is StandardMaterial3D:
+			var nm := String((src as StandardMaterial3D).resource_name)
+			if nm.findn("Lens") >= 0 or nm.findn("Mint") >= 0:
+				var dup := (src as StandardMaterial3D).duplicate() as StandardMaterial3D
+				dup.emission = lens_col
+				if nm.findn("Lens") >= 0:
+					dup.albedo_color = lens_col.lerp(Color(1, 1, 1), 0.55)
+					dup.emission_energy_multiplier = 3.0
+				else:
+					dup.albedo_color = lens_col.darkened(0.15)
+					dup.emission_energy_multiplier = 0.55
+				(mi as MeshInstance3D).set_surface_override_material(0, dup)
 
 	var muzzle := MeshInstance3D.new()
 	var sm := SphereMesh.new()
@@ -233,9 +316,9 @@ func _build_blaster() -> void:
 	muzzle.mesh = sm
 	muzzle.position = Vector3(0, 0.012, -0.37)
 	var mm := StandardMaterial3D.new()
-	mm.albedo_color = C_MINT
+	mm.albedo_color = accent
 	mm.emission_enabled = true
-	mm.emission = C_MINT
+	mm.emission = accent
 	mm.emission_energy_multiplier = 3.0
 	muzzle.material_override = mm
 	muzzle.visible = false
@@ -243,7 +326,7 @@ func _build_blaster() -> void:
 	_muzzle_node = muzzle
 
 	var lamp := OmniLight3D.new()
-	lamp.light_color = C_MINT
+	lamp.light_color = accent
 	lamp.light_energy = 0.5
 	lamp.omni_range = 1.6
 	lamp.position = Vector3(0, 0.05, -0.2)
@@ -267,7 +350,7 @@ func _build_hud() -> void:
 	_energy_fill = Panel.new()
 	_energy_fill.position = Vector2(0, 0)
 	_energy_fill.size = Vector2(220, 12)
-	_energy_fill.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 6))
+	_energy_fill.add_theme_stylebox_override("panel", LKUI.box(accent, 6))
 	meter_bg.add_child(_energy_fill)
 	# wave + timer pill, top centre
 	var wave_pill := Panel.new()
@@ -282,7 +365,9 @@ func _build_hud() -> void:
 	hud_wave.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud_wave.add_theme_font_override("font", LKUI.MEDIUM)
 	hud_wave.add_theme_font_size_override("font_size", 18)
-	hud_wave.add_theme_color_override("font_color", C_TEXT)
+	hud_wave.add_theme_color_override("font_color", Color("#eaf6f4"))
+	hud_wave.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.45))
+	hud_wave.add_theme_constant_override("outline_size", 3)
 	wave_pill.add_child(hud_wave)
 	hud_ammo = _hud_label(root, Vector2(1090, 22), "30 / 30", 20, C_TEXT)
 	hud_ammo.size = Vector2(160, 30)
@@ -292,7 +377,7 @@ func _build_hud() -> void:
 		var seg := Panel.new()
 		seg.position = Vector2(1090 + i * 34, 56)
 		seg.size = Vector2(28, 8)
-		seg.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 3))
+		seg.add_theme_stylebox_override("panel", LKUI.box(accent, 3))
 		root.add_child(seg)
 		_ammo_segs.append(seg)
 
@@ -305,29 +390,50 @@ func _build_hud() -> void:
 	var dot := Panel.new()
 	dot.position = Vector2(636, 356)
 	dot.size = Vector2(8, 8)
-	dot.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 4))
+	dot.add_theme_stylebox_override("panel", LKUI.box(accent, 4))
 	root.add_child(dot)
+	match _reticle_kind:
+		"dot":
+			ring.visible = false
+			dot.position = Vector2(632, 352)
+			dot.size = Vector2(16, 16)
+			dot.add_theme_stylebox_override("panel", LKUI.box(accent, 8))
+		"brackets":
+			ring.visible = false
+			dot.position = Vector2(637, 357)
+			dot.size = Vector2(6, 6)
+			for corner in [Vector2(614, 334), Vector2(648, 334), Vector2(614, 368), Vector2(648, 368)]:
+				var arm := Panel.new()
+				arm.position = corner
+				arm.size = Vector2(14, 3)
+				arm.add_theme_stylebox_override("panel", LKUI.box(accent, 2))
+				root.add_child(arm)
+				var arm2 := Panel.new()
+				arm2.position = corner
+				arm2.size = Vector2(3, 14)
+				arm2.add_theme_stylebox_override("panel", LKUI.box(accent, 2))
+				root.add_child(arm2)
 
 	hit_marker = ColorRect.new()
-	hit_marker.color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.0)
+	hit_marker.color = Color(accent.r, accent.g, accent.b, 0.0)
 	hit_marker.position = Vector2(626, 346)
 	hit_marker.size = Vector2(28, 28)
 	root.add_child(hit_marker)
 
 	# pause, top-left corner
-	var pause := LKUI.square("II", C_MINT, 44)
+	var pause := LKUI.square("II", accent, 44)
 	pause.position = Vector2(24, 16)
 	pause.pressed.connect(func() -> void: SceneRouter.go("main_menu"))
 	root.add_child(pause)
 
 	# TAG is the biggest button on screen
-	var fire := LKUI.button("TAG", C_MINT, true)
+	var fire := LKUI.button("TAG", accent, true)
 	fire.position = Vector2(1108, 592)
 	fire.custom_minimum_size = Vector2(140, 100)
 	fire.add_theme_font_size_override("font_size", 20)
-	fire.add_theme_stylebox_override("normal", LKUI.box(C_MINT, 50, C_MINT, 2))
-	fire.add_theme_stylebox_override("hover", LKUI.box(C_MINT.darkened(0.12), 50, C_MINT.lightened(0.2), 3))
-	fire.add_theme_stylebox_override("pressed", LKUI.box(C_MINT.darkened(0.25), 50, C_MINT.lightened(0.2), 3))
+	fire.add_theme_stylebox_override("normal", LKUI.box(accent, 50, accent, 2))
+	fire.add_theme_stylebox_override("hover", LKUI.box(accent.darkened(0.12), 50, accent.lightened(0.2), 3))
+	fire.add_theme_stylebox_override("pressed", LKUI.box(accent.darkened(0.25), 50, accent.lightened(0.2), 3))
 	fire.button_down.connect(_fire)
 
 	sfx_fire = _sfx_player(SFX_FIRE, -4.0)
@@ -342,6 +448,9 @@ func _hud_label(parent: Control, pos: Vector2, text: String, size: int, col: Col
 	l.position = pos
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
+	# a light halo so the numbers stay readable on a small phone screen
+	l.add_theme_color_override("font_outline_color", Color(1, 1, 1, 0.60))
+	l.add_theme_constant_override("outline_size", 5)
 	parent.add_child(l)
 	return l
 
@@ -437,12 +546,28 @@ func _spawn_orb(id: String) -> void:
 	orb.add_child(body)
 	# keep orbs down-range of the player so they are always in play, not behind the camera
 	var ang := deg_to_rad(randf_range(-52.0, 52.0))
-	var dist := 5.0 + randf() * 5.5
+	var dist := MIN_SPAWN_DIST + randf() * (MAX_SPAWN_DIST - MIN_SPAWN_DIST)
 	var origin := cam.global_position if cam != null else Vector3.ZERO
-	orb.position = Vector3(
-		clampf(origin.x + sin(ang) * dist, -ROOM + 4.0, ROOM - 4.0),
-		1.25 + randf() * 1.1,
-		clampf(origin.z - cos(ang) * dist, -ROOM + 4.0, ROOM - 4.0))
+	var flat := Vector2(sin(ang), -cos(ang))
+	var target := Vector2(origin.x, origin.z) + flat * dist
+	# never let a clamp to the room pull a target close to the player's face
+	target = Vector2(clampf(target.x, -ROOM + 4.0, ROOM - 4.0), clampf(target.y, -ROOM + 4.0, ROOM - 4.0))
+	var flat_origin := Vector2(origin.x, origin.z)
+	if flat_origin.distance_to(target) < MIN_SPAWN_DIST:
+		var away := target - flat_origin
+		if away.length() < 0.01:
+			away = Vector2(0, 1)
+		target = flat_origin + away.normalized() * MIN_SPAWN_DIST
+		target = Vector2(clampf(target.x, -ROOM + 4.0, ROOM - 4.0), clampf(target.y, -ROOM + 4.0, ROOM - 4.0))
+	if flat_origin.distance_to(target) < MIN_SPAWN_DIST:
+		# corner case: aim at the room centre instead of into the wall
+		var inward := (Vector2.ZERO - flat_origin)
+		if inward.length() > 0.01:
+			target = flat_origin + inward.normalized() * MIN_SPAWN_DIST
+			target = Vector2(clampf(target.x, -ROOM + 4.0, ROOM - 4.0), clampf(target.y, -ROOM + 4.0, ROOM - 4.0))
+	orb.position = Vector3(target.x, 1.25 + randf() * 1.1, target.y)
+	if OS.get_cmdline_user_args().has("--spawn-test"):
+		print("ORB_SPAWN dist=%.2f" % flat_origin.distance_to(target))
 	orb.set_meta("hp", int(def.get("hp", 1)))
 	orb.set_meta("target_id", id)
 	orb.set_meta("points", int(def.get("points", 10)))
@@ -641,14 +766,16 @@ func _sfx_player(stream: AudioStream, db: float) -> AudioStreamPlayer:
 	return p
 
 func _start_match() -> void:
+	var explicit_seconds := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--match-seconds="):
 			match_seconds = float(a.substr(16))
+			explicit_seconds = true
 	match_ctl = MATCH_SCRIPT.new()
 	add_child(match_ctl)
 	match_ctl.tick.connect(_on_match_tick)
 	match_ctl.finished.connect(_on_match_finished)
-	if _practice:
+	if _practice and not explicit_seconds:
 		match_seconds = 300.0
 	match_ctl.start("practice" if _practice else "solo", match_seconds)
 	if _practice:
@@ -668,6 +795,8 @@ var _tut_tagged := false
 var _tut_recharged := false
 var _tut_last_yaw := 0.0
 
+const MIN_SPAWN_DIST := 6.5
+const MAX_SPAWN_DIST := 11.0
 const TUT_STEPS := [
 	["1 / 5   LOOK", "Drag across the screen to look around. Turn until a different wall is in front of you."],
 	["2 / 5   AIM", "Put the ring on a floating orb and hold it there for a moment."],
@@ -882,7 +1011,7 @@ func _fire() -> void:
 			_kill_drone(drone)
 
 func _flash_hit() -> void:
-	hit_marker.color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.9)
+	hit_marker.color = Color(accent.r, accent.g, accent.b, 0.9)
 	var tw := create_tween()
 	tw.tween_property(hit_marker, "color:a", 0.0, 0.25)
 
