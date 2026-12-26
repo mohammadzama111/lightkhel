@@ -362,7 +362,7 @@ func _start_wave() -> void:
 	# a shielded target joins from wave 2; the boss drone shows up every fifth wave
 	if wave >= 2:
 		_spawn_orb("target_shielded")
-	if wave % 5 == 0:
+	if wave % 5 == 0 and not _practice:
 		_spawn_drone(wave_pending + 1, "drone_boss", -PI * 0.5)
 	# orbs sit in the room between the drones, straight out of data/targets.json
 	var pool := ["orb_basic", "orb_basic", "orb_moving"]
@@ -586,6 +586,8 @@ func _selftest() -> void:
 
 func _process(delta: float) -> void:
 	_update_look(delta)
+	if _practice and _tut_step >= 0:
+		_tut_update(delta)
 	_update_drones(delta)
 	_update_orbs(delta)
 	firing_cool = max(0.0, firing_cool - delta)
@@ -651,32 +653,168 @@ func _start_match() -> void:
 	match_ctl.start("practice" if _practice else "solo", match_seconds)
 	if _practice:
 		_practice_hints()
+		for a in OS.get_cmdline_user_args():
+			if a == "--tut-test":
+				_tutorial_selftest()
+
+var _tut_step := -1
+var _tut_box: Panel
+var _tut_title: Label
+var _tut_body: Label
+var _tut_replay: Button
+var _tut_look := 0.0
+var _tut_aim_t := 0.0
+var _tut_tagged := false
+var _tut_recharged := false
+var _tut_last_yaw := 0.0
+
+const TUT_STEPS := [
+	["1 / 5   LOOK", "Drag across the screen to look around. Turn until a different wall is in front of you."],
+	["2 / 5   AIM", "Put the ring on a floating orb and hold it there for a moment."],
+	["3 / 5   TAG", "Tap TAG while the ring is on the orb."],
+	["4 / 5   RECHARGE", "Energy refills by itself. Watch the ammo bar fill back up."],
+	["5 / 5   PAUSE", "Pause is top-left and the round keeps its time. Tutorial done - REPLAY runs it again."],
+]
 
 func _practice_hints() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var box := Panel.new()
-	box.position = Vector2(56, 556)
-	box.size = Vector2(640, 128)
-	box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.86), 14, Color(1, 1, 1, 0.12), 1))
-	layer.add_child(box)
-	var title := Label.new()
-	title.text = "PRACTICE"
-	title.position = Vector2(18, 10)
-	title.add_theme_font_override("font", LKUI.DISPLAY)
-	title.add_theme_font_size_override("font_size", 22)
-	box.add_child(title)
-	var body := Label.new()
-	body.text = "Drag to look  ·  aim the ring at an orb  ·  tap TAG to tag it\nNo rush: this round runs 5 minutes and nothing ends early. Pause is top-left."
-	body.position = Vector2(18, 44)
-	body.size = Vector2(604, 70)
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 15)
-	box.add_child(body)
+	_tut_box = Panel.new()
+	_tut_box.position = Vector2(56, 528)
+	_tut_box.size = Vector2(640, 156)
+	_tut_box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.88), 14, Color(1, 1, 1, 0.12), 1))
+	layer.add_child(_tut_box)
+	_tut_title = Label.new()
+	_tut_title.position = Vector2(18, 12)
+	_tut_title.add_theme_font_override("font", LKUI.DISPLAY)
+	_tut_title.add_theme_font_size_override("font_size", 20)
+	_tut_box.add_child(_tut_title)
+	_tut_body = Label.new()
+	_tut_body.position = Vector2(18, 44)
+	_tut_body.size = Vector2(600, 62)
+	_tut_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tut_body.add_theme_font_size_override("font_size", 15)
+	_tut_box.add_child(_tut_body)
+	_tut_replay = LKUI.button("REPLAY TUTORIAL")
+	_tut_replay.position = Vector2(18, 108)
+	_tut_replay.size = Vector2(220, 38)
+	_tut_replay.visible = false
+	_tut_replay.pressed.connect(func() -> void: _tut_begin())
+	_tut_box.add_child(_tut_replay)
+	_tut_last_yaw = yaw
+	_tut_begin()
+
+func _tut_begin() -> void:
+	_tut_look = 0.0
+	_tut_aim_t = 0.0
+	_tut_tagged = false
+	_tut_recharged = false
+	_tut_last_yaw = yaw
+	_tut_replay.visible = false
+	_tut_set(0)
+
+func _tut_set(step: int) -> void:
+	_tut_step = step
+	if step < 0 or step >= TUT_STEPS.size():
+		_tut_box.visible = false
+		return
+	_tut_box.visible = true
+	_tut_title.text = TUT_STEPS[step][0]
+	_tut_body.text = TUT_STEPS[step][1]
+	_tut_replay.visible = step == TUT_STEPS.size() - 1
+	if step == TUT_STEPS.size() - 1:
+		var prog := SaveManager.section("progress")
+		prog["tutorial_done"] = true
+		SaveManager.put_section("progress", prog)
+
+func _tut_update(delta: float) -> void:
+	if _tut_step < 0:
+		return
+	# looking: any change of yaw counts, whether from drag or keys
+	_tut_look += absf(yaw - _tut_last_yaw)
+	_tut_last_yaw = yaw
+	if ammo >= mag:
+		_tut_recharged = true
+	# aim: an orb sitting inside the ring for half a second
+	var on_target := false
+	var fwd := -cam.global_transform.basis.z
+	for o in drones:
+		if not is_instance_valid(o):
+			continue
+		var to: Vector3 = o.global_position - cam.global_position
+		if to.length() > 0.1 and rad_to_deg(fwd.angle_to(to)) < 5.0:
+			on_target = true
+			break
+	_tut_aim_t = _tut_aim_t + delta if on_target else 0.0
+	match _tut_step:
+		0:
+			if _tut_look > 1.2:
+				_tut_set(1)
+		1:
+			if _tut_aim_t > 0.5:
+				_tut_set(2)
+		2:
+			if _tut_tagged:
+				_tut_set(3)
+		3:
+			if _tut_recharged:
+				_tut_set(4)
+
+func _tutorial_selftest() -> void:
+	var passes := 0
+	var fails: Array[String] = []
+	await get_tree().process_frame
+	if _tut_step != 0:
+		fails.append("step0_start")
+	else:
+		passes += 1
+	# step 0 -> 1 : looking
+	yaw += 1.35
+	_tut_update(0.05)
+	if _tut_step == 1:
+		passes += 1
+	else:
+		fails.append("step1_look")
+	# step 1 -> 2 : an orb held inside the ring
+	var probe: Node3D = null
+	for d in drones:
+		if is_instance_valid(d):
+			probe = d
+			break
+	if probe != null:
+		var fwd := -cam.global_transform.basis.z
+		probe.global_position = cam.global_position + fwd * 5.0
+		for i in 40:
+			_tut_update(0.02)
+	if _tut_step == 2:
+		passes += 1
+	else:
+		fails.append("step2_aim")
+	# step 2 -> 3 : a tag landed
+	_tut_tagged = true
+	_tut_update(0.02)
+	if _tut_step == 3:
+		passes += 1
+	else:
+		fails.append("step3_tag")
+	# step 3 -> 4 : energy back to full
+	ammo = mag
+	_tut_update(0.02)
+	if _tut_step == 4:
+		passes += 1
+	else:
+		fails.append("step4_recharge")
+	var replay_ok := _tut_replay != null and _tut_replay.visible
+	var saved := bool(SaveManager.section("progress").get("tutorial_done", false))
+	print("TUT_TEST pass=%d/5 replay_button=%s saved=%s fails=%s" % [passes, str(replay_ok), str(saved), ",".join(fails)])
+	get_tree().quit()
 
 func _on_match_tick(remaining: float) -> void:
 	if hud_wave != null:
-		hud_wave.text = "WAVE %d   ·   %ds" % [wave, int(ceil(remaining))]
+		if _practice:
+			hud_wave.text = "PRACTICE   ·   %ds" % int(ceil(remaining))
+		else:
+			hud_wave.text = "WAVE %d   ·   %ds" % [wave, int(ceil(remaining))]
 
 func _on_match_finished(result: Dictionary) -> void:
 	print("MATCH_END score=%d tags=%d shots=%d accuracy=%.2f combo=%d xp=%d coins=%d" % [
@@ -722,6 +860,7 @@ func _fire() -> void:
 		sfx_hit.play()
 		_flash_hit()
 		if ohp <= 0:
+			_tut_tagged = true
 			_pop_orb(drone)
 		else:
 			# shield break: the shell drops, the orb itself stays and has to be tagged again
