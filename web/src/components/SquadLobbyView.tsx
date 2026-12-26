@@ -7,7 +7,7 @@ import type {
   PublicRoomSummary,
   RoomSnapshot,
 } from '../types/game';
-import { SquadSocketClient } from '../services/network';
+type SquadSender = {send: (payload: Record<string, unknown>) => void};
 
 interface SquadLobbyViewProps {
   profile: PlayerProfile;
@@ -16,7 +16,7 @@ interface SquadLobbyViewProps {
   playerId: string | null;
   podium: PodiumEntry[] | null;
   publicRooms: PublicRoomSummary[];
-  socket: SquadSocketClient;
+  socket: SquadSender;
   onRefreshRooms: () => void;
   onConnectWs: () => void;
   onLeaveRoom: () => void;

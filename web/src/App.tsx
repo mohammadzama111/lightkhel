@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Package,
-  Play,
-  Server,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
   Trophy,
   Users,
-  Wrench,
 } from 'lucide-react';
 import type {
   GameSpec,
@@ -21,14 +17,8 @@ import type {
 import { BUNDLED_SPEC } from './services/spec';
 import { loadProfile, saveProfile, xpToTier } from './services/profile';
 import { soundEngine } from './services/audio';
-import {
-  checkServerHealth,
-  fetchLeaderboard,
-  fetchPublicRooms,
-  fetchRemoteSpec,
-  SquadSocketClient,
-  submitLeaderboardScore,
-} from './services/network';
+import {fetchLeaderboard, submitLeaderboardScore} from './services/network';
+import {PeerSquadClient} from './services/peer';
 import { GunsmithView } from './components/GunsmithView';
 import { SupplyDropsView } from './components/SupplyDropsView';
 import { SquadLobbyView } from './components/SquadLobbyView';
@@ -41,8 +31,40 @@ import { BrandLogo } from './components/BrandLogo';
 
 type Tab = 'play' | 'gunsmith' | 'drops' | 'leaderboard' | 'settings';
 
+function DroneIcon() {
+  return (
+    <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+      <circle cx="32" cy="32" r="8" />
+      <circle cx="32" cy="32" r="2.6" fill="currentColor" stroke="none" />
+      <path d="M14 14l10 10M50 14L40 24M14 50l10-10M50 50L40 40" />
+      <circle cx="12" cy="12" r="4" /><circle cx="52" cy="12" r="4" />
+      <circle cx="12" cy="52" r="4" /><circle cx="52" cy="52" r="4" />
+    </svg>
+  );
+}
+
+function CrossIcon() {
+  const blaster = 'M4 26h26v8h-9l-4 8h-9l4-8H4z';
+  return (
+    <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round">
+      <g transform="rotate(38 32 34)"><path d={blaster} /></g>
+      <g transform="rotate(-38 32 34)"><path d={blaster} /></g>
+    </svg>
+  );
+}
+
+function MaskIcon() {
+  return (
+    <svg viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round">
+      <path d="M10 20l10-6 10 6v12c0 8-6 12-10 14-4-2-10-6-10-14z" />
+      <path d="M34 20l10-6 10 6v12c0 8-6 12-10 14-4-2-10-6-10-14z" />
+      <path d="M15 26h4M21 26h2M39 26h4M45 26h2" />
+    </svg>
+  );
+}
+
 export const App: React.FC = () => {
-  const [spec, setSpec] = useState<GameSpec>(BUNDLED_SPEC);
+  const [spec] = useState<GameSpec>(BUNDLED_SPEC);
   const [profile, setProfile] = useState(loadProfile);
   const [tab, setTab] = useState<Tab>('play');
 
@@ -52,12 +74,13 @@ export const App: React.FC = () => {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [podium, setPodium] = useState<PodiumEntry[] | null>(null);
   const [lastMsg, setLastMsg] = useState<ServerMessage | null>(null);
-  const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
+  const [publicRooms] = useState<PublicRoomSummary[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [arenaMode, setArenaMode] = useState<'solo' | 'squad' | null>(null);
   const [showHudEditor, setShowHudEditor] = useState(false);
 
-  const socketRef = useRef<SquadSocketClient | null>(null);
+  const socketRef = useRef<PeerSquadClient | null>(null);
+  const [peerLine, setPeerLine] = useState<string | null>(null);
   const playerIdRef = useRef<string | null>(null);
   playerIdRef.current = playerId;
 
@@ -83,7 +106,7 @@ export const App: React.FC = () => {
   );
 
   if (!socketRef.current) {
-    socketRef.current = new SquadSocketClient(
+    socketRef.current = new PeerSquadClient(
       (msg) => {
         setLastMsg(msg);
         if (msg.type === 'welcome') {
@@ -197,27 +220,15 @@ export const App: React.FC = () => {
           }
         }
       },
-      (state) => setWsState(state)
+      (state) => setWsState(state),
+      (line) => setPeerLine(line)
     );
   }
 
+  // Multiplayer runs over PeerJS (no server to check). Solo works offline.
   const refreshServerState = useCallback(async () => {
-    setServerOnline('checking');
-    const health = await checkServerHealth(profile.serverBaseUrl);
-    if (health?.status === 'ok') {
-      setServerOnline('online');
-      const [remoteSpec, rooms, lb] = await Promise.all([
-        fetchRemoteSpec(profile.serverBaseUrl),
-        fetchPublicRooms(profile.serverBaseUrl),
-        fetchLeaderboard(profile.serverBaseUrl),
-      ]);
-      if (remoteSpec) setSpec(remoteSpec);
-      setPublicRooms(rooms);
-      setLeaderboard(lb);
-    } else {
-      setServerOnline('offline');
-    }
-  }, [profile.serverBaseUrl]);
+    setServerOnline('online');
+  }, []);
 
   useEffect(() => {
     void refreshServerState();
@@ -231,15 +242,15 @@ export const App: React.FC = () => {
   }, []);
 
   const connectSocket = useCallback(() => {
-    socketRef.current?.connect(profile.serverBaseUrl);
+    socketRef.current?.connect();
     void refreshServerState();
-  }, [profile.serverBaseUrl, refreshServerState]);
+  }, [refreshServerState]);
 
   useEffect(() => {
     if (tab === 'play' && wsState === 'closed' && serverOnline === 'online') {
-      socketRef.current?.connect(profile.serverBaseUrl);
+      socketRef.current?.connect();
     }
-  }, [tab, wsState, serverOnline, profile.serverBaseUrl]);
+  }, [tab, wsState, serverOnline]);
 
   const tier = useMemo(() => xpToTier(profile.xp), [profile.xp]);
 
@@ -248,6 +259,9 @@ export const App: React.FC = () => {
     kills: number;
     waveReached: number;
   }) => {
+    if (arenaMode === 'squad') {
+      socketRef.current?.send({type: 'leave_room'});
+    }
     setArenaMode(null);
     if (summary && (summary.score > 0 || summary.kills > 0)) {
       const earnedCoins = Math.max(10, Math.round(summary.score / 15));
@@ -298,28 +312,25 @@ export const App: React.FC = () => {
         </div>
 
         <div className="top-status">
-          <span className="tier-chip">TIER {tier} • {profile.xp} XP</span>
-          <span className="credits-chip">{profile.coins} COINS</span>
-          <button className={`status-dot ${serverOnline}`} onClick={refreshServerState}>
-            <Server size={13} />
-            {serverOnline === 'online'
-              ? 'SERVER ONLINE'
-              : serverOnline === 'checking'
-                ? 'WAKING...'
-                : 'OFFLINE (SOLO OK)'}
+          <span className="credits-chip" title="Credits">
+            <b className="lcoin">L</b> {profile.coins}
+          </span>
+          <button
+            className={`gear-btn ${tab === 'settings' ? 'active' : ''}`}
+            aria-label="Settings"
+            onClick={() => setTab('settings')}
+          >
+            <Settings size={17} />
           </button>
         </div>
       </header>
 
       <nav className="nav-tabs">
         <button className={tab === 'play' ? 'active' : ''} onClick={() => setTab('play')}>
-          <Play size={15} /> Play
+          HOME
         </button>
         <button className={tab === 'gunsmith' ? 'active' : ''} onClick={() => setTab('gunsmith')}>
-          <Wrench size={15} /> Gunsmith
-        </button>
-        <button className={tab === 'drops' ? 'active' : ''} onClick={() => setTab('drops')}>
-          <Package size={15} /> Supply Drops
+          BLASTERS
         </button>
         <button
           className={tab === 'leaderboard' ? 'active' : ''}
@@ -328,26 +339,31 @@ export const App: React.FC = () => {
             void refreshServerState();
           }}
         >
-          <Trophy size={15} /> Leaderboard
+          STANDINGS
         </button>
-        <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>
-          <Settings size={15} /> Settings
+        <button className={tab === 'drops' ? 'active' : ''} onClick={() => setTab('drops')}>
+          STORE
         </button>
       </nav>
+
+      {peerLine && (
+        <div className="peer-line" role="status">
+          <span className="dot" /> {peerLine}
+        </div>
+      )}
 
       <main className="main-content">
         {tab === 'play' && (
           <div className="play-stack">
-            <section className="hero-solo panel">
-              <div>
-                <span className="badge">SINGLE-PLAYER AR</span>
-                <h1>Solo vs. Drone & Boss Waves</h1>
-                <p className="muted">
-                  Battle 5 AI drone archetypes and 11 boss waves (Warden through Overlord) in your room—works 100% offline or online.
-                </p>
-              </div>
+            <section className="menu-head">
+              <h1 className="menu-title">LASER TAG</h1>
+              <p className="muted menu-sub">Aapka kamra, aapka arena.</p>
+              <span className="menu-tier">TIER {tier} • {profile.xp} XP</span>
+            </section>
+
+            <div className="mode-cards">
               <button
-                className="btn-primary btn-lg"
+                className="mode-card solo"
                 onClick={() => {
                   const el = document.documentElement;
                   el.requestFullscreen?.().catch(() => {});
@@ -356,9 +372,34 @@ export const App: React.FC = () => {
                   setArenaMode('solo');
                 }}
               >
-                <Play size={18} /> Launch Solo AR
+                <span className="mode-art" aria-hidden="true"><DroneIcon /></span>
+                <span className="mode-name">SOLO</span>
+                <span className="mode-desc">Drone waves aur 7 bosses</span>
+                <span className="mode-bar" />
               </button>
-            </section>
+
+              <button
+                className="mode-card ffa"
+                onClick={() => document.getElementById('squad-panel')?.scrollIntoView({behavior: 'smooth', block: 'start'})}
+              >
+                <span className="mode-art" aria-hidden="true"><CrossIcon /></span>
+                <span className="mode-name">FREE FOR ALL</span>
+                <span className="mode-desc">4 player, har koi apna</span>
+                <span className="mode-bar" />
+              </button>
+
+              <button
+                className="mode-card teams"
+                onClick={() => document.getElementById('squad-panel')?.scrollIntoView({behavior: 'smooth', block: 'start'})}
+              >
+                <span className="mode-art" aria-hidden="true"><MaskIcon /></span>
+                <span className="mode-name">TEAMS</span>
+                <span className="mode-desc">3 vs 3, room code se</span>
+                <span className="mode-bar" />
+              </button>
+            </div>
+
+            <div className="squad-anchor" id="squad-panel" />
 
             <SquadLobbyView
               profile={profile}
@@ -463,14 +504,7 @@ export const App: React.FC = () => {
                 />
               </div>
 
-              <div className="form-group">
-                <label>Multiplayer Server URL (Render / Localhost)</label>
-                <input
-                  type="url"
-                  value={profile.serverBaseUrl}
-                  onChange={(e) => updateProfile({ ...profile, serverBaseUrl: e.target.value })}
-                />
-              </div>
+
 
               <div className="form-group">
                 <label>Your Shirt / Jersey Color (for AR PvP Tag Verification)</label>

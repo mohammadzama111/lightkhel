@@ -33,7 +33,7 @@ import { cloneDefaultHudLayout } from '../services/profile';
 import { buildModularWeapon, preloadWeaponModels } from '../three/weaponBuilder';
 import { buildDroneMesh } from '../three/droneBuilder';
 import { soundEngine } from '../services/audio';
-import { SquadSocketClient } from '../services/network';
+type SquadSender = {send: (payload: Record<string, unknown>) => void};
 import { HudLayoutEditor } from './HudLayoutEditor';
 import { resolveQuality } from '../services/graphics';
 
@@ -43,7 +43,7 @@ interface ArArenaProps {
   profile: PlayerProfile;
   room: RoomSnapshot | null;
   playerId: string | null;
-  socket: SquadSocketClient | null;
+  socket: SquadSender | null;
   lastServerMessage: ServerMessage | null;
   onUpdateProfile?: (next: PlayerProfile) => void;
   onExit: (summary?: { score: number; kills: number; waveReached: number }) => void;

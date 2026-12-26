@@ -1,3 +1,4 @@
+const ASSET_BASE = import.meta.env.BASE_URL;
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -87,7 +88,7 @@ async function loadCachedGlb(url: string): Promise<THREE.Group | null> {
 
 export function isWeaponGlbCached(weaponId: string): boolean {
   const entry = WEAPON_GLB_MAP[weaponId] || { file: 'zz_m4.glb', targetLen: 0.74 };
-  return glbCache.has(`/models/weapons/${entry.file}`);
+  return glbCache.has(`${ASSET_BASE}models/weapons/${entry.file}`);
 }
 
 /**
@@ -103,7 +104,7 @@ export function preloadWeaponModels(priorityWeaponIds: string[] = []): void {
     const file = (WEAPON_GLB_MAP[id] || { file: 'zz_m4.glb' }).file;
     if (!seen.has(file)) {
       seen.add(file);
-      files.push(`/models/weapons/${file}`);
+      files.push(`${ASSET_BASE}models/weapons/${file}`);
     }
   };
   priorityWeaponIds.forEach(addId);
@@ -243,7 +244,7 @@ export function buildModularWeapon(
   let isCancelled = false;
 
   void (async () => {
-    const gunScene = await loadCachedGlb(`/models/weapons/${entry.file}`);
+    const gunScene = await loadCachedGlb(`${ASSET_BASE}models/weapons/${entry.file}`);
     if (!gunScene || isCancelled) return;
 
     const { muzzleZ, topY, bottomY } = normalizePbrWeapon(gunScene, entry.targetLen, skin);

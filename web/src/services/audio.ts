@@ -1,3 +1,4 @@
+const ASSET_BASE = import.meta.env.BASE_URL;
 import type { WeaponSpec } from '../types/game';
 
 type SoundKey =
@@ -56,7 +57,7 @@ class SoundEngine {
         ALL_SOUNDS.map(async (key) => {
           if (this.rawCache.has(key)) return;
           try {
-            const res = await fetch(`/sounds/${key}.ogg`);
+            const res = await fetch(`${ASSET_BASE}sounds/${key}.ogg`);
             if (!res.ok) return;
             const arr = await res.arrayBuffer();
             this.rawCache.set(key, arr);
@@ -109,7 +110,7 @@ class SoundEngine {
             let raw = this.rawCache.get(key);
             if (!raw) {
               try {
-                const res = await fetch(`/sounds/${key}.ogg`);
+                const res = await fetch(`${ASSET_BASE}sounds/${key}.ogg`);
                 if (!res.ok) return;
                 raw = await res.arrayBuffer();
                 this.rawCache.set(key, raw);

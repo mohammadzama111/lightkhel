@@ -1207,12 +1207,18 @@ input[type='text'], input[type='url'] {
 /* Live Squad Players Roster & Real-Time Health Bars */
 .squad-live-roster {
   position: absolute;
-  top: 64px;
-  left: 14px;
+  top: 112px;
+  left: 8px;
   z-index: 10;
   display: grid;
   gap: 6px;
   width: min(230px, 56vw);
+  max-height: 34vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 480px) {
+  .squad-live-roster { top: 112px; width: min(210px, 58vw); }
 }
 
 .live-player-row {
@@ -1300,4 +1306,116 @@ select option {
   .edge-indicator { font-size: 0.68rem; padding: 7px 9px; max-width: 52vw; }
   .edge-indicator.top { top: 116px; }
   .edge-indicator.bottom { bottom: 190px; }
+}
+
+.peer-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(240,180,41,0.12);
+  border: 1px solid rgba(240,180,41,0.45);
+  color: #f5c451;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.peer-line .dot { width: 8px; height: 8px; border-radius: 999px; background: currentColor; }
+
+/* ===== Reference menu language (Play Store screenshots, play_03) ===== */
+.credits-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(10, 20, 44, 0.85);
+  border: 1px solid rgba(120, 170, 255, 0.28);
+  color: #eaf2ff; font-weight: 800; font-size: 13px;
+  padding: 6px 12px 6px 8px; border-radius: 999px; letter-spacing: 0.02em;
+}
+.credits-chip .lcoin {
+  display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 50%; background: linear-gradient(160deg, #4d8bff, #2f5bff);
+  color: #fff; font-size: 11px; font-weight: 900; font-style: italic;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.45);
+}
+.gear-btn {
+  display: inline-grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 50%; background: rgba(10, 20, 44, 0.85);
+  border: 1px solid rgba(120, 170, 255, 0.28); color: #cfe0ff;
+}
+.gear-btn.active { border-color: #2fe3b6; color: #2fe3b6; }
+
+.nav-tabs {
+  display: flex; gap: 2px; align-items: stretch;
+  background: transparent; border-bottom: 1px solid rgba(120, 170, 255, 0.16);
+  padding: 0 6px; overflow-x: auto; scrollbar-width: none;
+}
+.nav-tabs::-webkit-scrollbar { display: none; }
+.nav-tabs button {
+  flex: 1 0 auto; background: none; border: 0; border-bottom: 2px solid transparent;
+  color: #9db2d6; font-weight: 800; font-size: 11.5px; letter-spacing: 0.09em;
+  padding: 11px 8px 9px; text-transform: uppercase; white-space: nowrap;
+}
+.nav-tabs button.active { color: #fff; border-bottom-color: #2fe3b6; }
+
+.menu-head { padding: 6px 2px 2px; }
+.menu-title {
+  margin: 0; font-size: 30px; font-style: italic; font-weight: 900;
+  letter-spacing: 0.02em; text-transform: uppercase; color: #fff;
+  text-shadow: 0 2px 18px rgba(70, 140, 255, 0.45);
+}
+.menu-sub { margin: 2px 0 0; font-size: 12.5px; }
+.menu-tier {
+  display: inline-block; margin-top: 6px; font-size: 10.5px; font-weight: 800;
+  letter-spacing: 0.08em; color: #9db2d6;
+}
+
+.mode-cards { display: grid; gap: 12px; }
+.mode-card {
+  position: relative; overflow: hidden; text-align: left;
+  display: grid; grid-template-columns: 76px 1fr; grid-template-rows: auto auto;
+  align-items: center; column-gap: 12px;
+  padding: 16px 16px 20px; border-radius: 18px;
+  border: 1px solid rgba(140, 180, 255, 0.22); color: #fff; min-height: 96px;
+}
+.mode-card.solo { background: linear-gradient(135deg, #ff9a3c 0%, #e0503f 55%, #4a1b46 100%); }
+.mode-card.ffa { background: linear-gradient(135deg, #ff5f7e 0%, #d92f6a 55%, #3d1350 100%); }
+.mode-card.teams { background: linear-gradient(135deg, #8b6cff 0%, #5a3fd6 55%, #1d1a52 100%); }
+.mode-card::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(255,255,255,0.22), transparent 60%);
+  pointer-events: none;
+}
+.mode-art {
+  grid-row: 1 / span 2; display: grid; place-items: center;
+  color: rgba(255,255,255,0.95); filter: drop-shadow(0 3px 10px rgba(0,0,0,0.35));
+}
+.mode-name {
+  font-size: 19px; font-weight: 900; font-style: italic; letter-spacing: 0.05em;
+  text-transform: uppercase; align-self: end;
+}
+.mode-desc { font-size: 12px; color: rgba(255,255,255,0.86); align-self: start; margin-top: 2px; }
+.mode-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255,255,255,0.85); }
+.mode-card.teams .mode-bar { background: #2fe3b6; }
+.squad-anchor { scroll-margin-top: 8px; }
+
+@media (max-width: 380px) {
+  .menu-title { font-size: 26px; }
+  .mode-card { grid-template-columns: 64px 1fr; padding: 14px 14px 18px; }
+  .mode-art svg { width: 48px; height: 48px; }
+  .nav-tabs button { font-size: 10.5px; padding: 10px 5px 8px; letter-spacing: 0.06em; }
+}
+
+/* topbar: logo left, currency + gear right on one row (reference play_03) */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: nowrap;
+}
+.topbar .brand { min-width: 0; }
+.topbar .brand small { display: none; }
+.topbar .brand strong { font-size: 15px; letter-spacing: 0.06em; }
+.topbar .top-status { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+@media (max-width: 400px) {
+  .topbar .brand strong { font-size: 14px; }
+  .credits-chip { font-size: 12px; padding: 5px 10px 5px 6px; }
+  .gear-btn { width: 33px; height: 33px; }
 }
