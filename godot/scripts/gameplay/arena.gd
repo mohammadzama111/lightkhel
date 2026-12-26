@@ -65,6 +65,9 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_shot_path = a.substr(7)
 	_practice = "--practice" in OS.get_cmdline_user_args() or GameManager.current_mode == "practice"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--wave="):
+			wave = maxi(1, int(a.substr(7)))
 	_load_targets()
 	_start_wave()
 	_start_match()
@@ -356,12 +359,23 @@ func _start_wave() -> void:
 	wave_pending = 3 + wave
 	for i in wave_pending:
 		_spawn_drone(i)
+	# a shielded target joins from wave 2; the boss drone shows up every fifth wave
+	if wave >= 2:
+		_spawn_orb("target_shielded")
+	if wave % 5 == 0:
+		_spawn_drone(wave_pending + 1, "drone_boss", -PI * 0.5)
 	# orbs sit in the room between the drones, straight out of data/targets.json
 	var pool := ["orb_basic", "orb_basic", "orb_moving"]
 	if wave % 3 == 0:
 		pool.append("orb_bonus")
 	for i in 2 + wave:
 		_spawn_orb(String(pool[i % pool.size()]))
+	var ids := []
+	for d in drones:
+		ids.append(String(d.get_meta("target_id", "?")))
+	for o in orbs:
+		ids.append(String(o.get_meta("target_id", "?")))
+	print("WAVE_START wave=%d targets=%d %s" % [wave, ids.size(), str(ids)])
 
 func _spawn_orb(id: String) -> void:
 	if not target_defs.has(id):
@@ -378,8 +392,12 @@ func _spawn_orb(id: String) -> void:
 	sm.rings = 8
 	mi.mesh = sm
 	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = col
+	mat.roughness = 0.35
+	mat.metallic = 0.0
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.85
 	orb.add_child(mi)
 	mi.material_override = mat
 	var halo := MeshInstance3D.new()
@@ -392,6 +410,24 @@ func _spawn_orb(id: String) -> void:
 	halo.rotation_degrees = Vector3(90, 0, 0)
 	halo.material_override = mat
 	orb.add_child(halo)
+	var shp := int(def.get("hp", 1))
+	if shp > 1:
+		var shield := MeshInstance3D.new()
+		var ssm := SphereMesh.new()
+		ssm.radius = size * 0.92
+		ssm.height = size * 1.84
+		ssm.radial_segments = 20
+		ssm.rings = 12
+		shield.mesh = ssm
+		var smat := StandardMaterial3D.new()
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.albedo_color = Color(String(def.get("colour", "#8fb8ff")))
+		smat.albedo_color.a = 0.30
+		smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shield.material_override = smat
+		orb.add_child(shield)
+		orb.set_meta("shield_node", shield)
 	var body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
@@ -404,9 +440,9 @@ func _spawn_orb(id: String) -> void:
 	var dist := 5.0 + randf() * 5.5
 	var origin := cam.global_position if cam != null else Vector3.ZERO
 	orb.position = Vector3(
-		clampf(origin.x + sin(ang) * dist, -ROOM + 2.0, ROOM - 2.0),
+		clampf(origin.x + sin(ang) * dist, -ROOM + 4.0, ROOM - 4.0),
 		1.25 + randf() * 1.1,
-		clampf(origin.z - cos(ang) * dist, -ROOM + 2.0, ROOM - 2.0))
+		clampf(origin.z - cos(ang) * dist, -ROOM + 4.0, ROOM - 4.0))
 	orb.set_meta("hp", int(def.get("hp", 1)))
 	orb.set_meta("target_id", id)
 	orb.set_meta("points", int(def.get("points", 10)))
@@ -443,22 +479,28 @@ func _pop_orb(o: Node3D) -> void:
 		wave += 1
 		_start_wave()
 
-func _spawn_drone(i: int) -> void:
+func _spawn_drone(i: int, id: String = "drone_slow", force_ang: float = 99.0) -> void:
+	var def: Dictionary = target_defs.get(id, {})
 	var d := Node3D.new()
 	var model: Node3D = DRONE_MODEL.instantiate()
-	model.scale = Vector3(1.15, 1.15, 1.15)
+	var dsize := float(def.get("size", 1.0))
+	model.scale = Vector3(1.15, 1.15, 1.15) * maxf(dsize, 0.6)
 	d.add_child(model)
 	_soften_metal(model)
 	# a small light so the drone reads at distance in the dark room
 	var glow := OmniLight3D.new()
-	glow.light_color = Color("#ff4d8d")
-	glow.light_energy = 1.5
-	glow.omni_range = 3.4
+	glow.light_color = Color(String(def.get("colour", "#ff4d8d")))
+	glow.light_energy = 1.5 if id != "drone_boss" else 2.4
+	glow.omni_range = 3.4 if id != "drone_boss" else 5.0
 	glow.position = Vector3(0, -0.14, 0)
 	d.add_child(glow)
 	# spawn on a ring around the PLAYER, never next to them
 	var ang := float(i) / float(max(1, wave_pending)) * TAU + randf() * 0.5
+	if force_ang < 90.0:
+		ang = force_ang
 	var dist := 8.5 + float(i % 3) * 1.8
+	if id == "drone_boss":
+		dist = 9.0
 	var origin := cam.global_position if cam != null else Vector3.ZERO
 	d.position = Vector3(origin.x + cos(ang) * dist, 1.5 + 0.3 * float(i % 2), origin.z + sin(ang) * dist)
 	d.position.x = clamp(d.position.x, -ROOM + 2.0, ROOM - 2.0)
@@ -470,7 +512,9 @@ func _spawn_drone(i: int) -> void:
 	cs.shape = shape
 	hitbox.add_child(cs)
 	d.add_child(hitbox)
-	d.set_meta("hp", DRONE_HP)
+	d.set_meta("hp", HIT_DAMAGE * float(def.get("hp", 3)))
+	d.set_meta("target_id", id)
+	d.set_meta("points", int(def.get("points", 30)))
 	d.set_meta("phase", randf() * TAU)
 	add_child(d)
 	drones.append(d)
@@ -679,6 +723,13 @@ func _fire() -> void:
 		_flash_hit()
 		if ohp <= 0:
 			_pop_orb(drone)
+		else:
+			# shield break: the shell drops, the orb itself stays and has to be tagged again
+			var sh = drone.get_meta("shield_node", null)
+			if sh != null and is_instance_valid(sh):
+				sh.queue_free()
+				drone.set_meta("shield_node", null)
+				_death_fx(drone.global_position)
 		return
 	if drone != null:
 		var hp: float = float(drone.get_meta("hp")) - HIT_DAMAGE
@@ -689,8 +740,6 @@ func _fire() -> void:
 		tw.tween_property(drone, "scale", Vector3(1.25, 0.8, 1.25), 0.05)
 		tw.tween_property(drone, "scale", Vector3.ONE, 0.12)
 		if hp <= 0.0:
-			if match_ctl != null:
-				match_ctl.register_tag("drone_slow", 30)
 			_kill_drone(drone)
 
 func _flash_hit() -> void:
@@ -776,10 +825,14 @@ func _death_fx(at: Vector3) -> void:
 
 func _kill_drone(d: Node3D) -> void:
 	var at := d.global_position
+	var did := String(d.get_meta("target_id", "drone_slow"))
+	var pts := int(d.get_meta("points", 30))
 	drones.erase(d)
 	d.queue_free()
 	_death_fx(at)
-	score += 100
+	if match_ctl != null:
+		match_ctl.register_tag(did, pts)
+	score += pts
 	_update_hud()
 	if drones.is_empty() and orbs.is_empty():
 		wave += 1
