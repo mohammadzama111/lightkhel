@@ -3,6 +3,8 @@ extends LKScreen
 ## applies immediately and saves.
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().has("--set-test"):
+		_settings_selftest()
 	setup("SETTINGS", "main_menu")
 
 	heading("GRAPHICS")
@@ -37,6 +39,27 @@ func _ready() -> void:
 	var back := action_button("Back to menu")
 	back.pressed.connect(func() -> void: SceneRouter.go("main_menu"))
 
+func _settings_selftest() -> void:
+	await get_tree().process_frame
+	SettingsManager.set_value("master", 0.35)
+	SettingsManager.set_value("sfx", 0.5)
+	SettingsManager.set_value("mute", true)
+	SettingsManager.set_value("render_scale", 0.7)
+	SettingsManager.set_value("gyro_enabled", true)
+	var muted: bool = AudioServer.is_bus_mute(0)
+	var master_db: float = AudioServer.get_bus_volume_db(0)
+	# read back from disk, not from the in-memory copy
+	SaveManager.reload_from_disk() if SaveManager.has_method("reload_from_disk") else SaveManager._load_from_disk()
+	SettingsManager.reload()
+	var master := float(SettingsManager.get_value("master", -1.0))
+	var rs := float(SettingsManager.get_value("render_scale", -1.0))
+	var gyro := bool(SettingsManager.get_value("gyro_enabled", false))
+	var muted_saved := bool(SettingsManager.get_value("mute", false))
+	print("SETTINGS_TEST bus_muted=%s bus_db=%.2f disk_master=%.2f disk_render_scale=%.2f disk_gyro=%s disk_mute=%s pass=%s" % [
+		str(muted), master_db, master, rs, str(gyro), str(muted_saved),
+		str(absf(master - 0.35) < 0.001 and absf(rs - 0.7) < 0.001 and gyro and muted_saved)])
+	get_tree().quit()
+
 func _choice_row(label: String, key: String, options: Array, labels := {}) -> void:
 	var row := panel_row()
 	row_label(row, label)
@@ -59,6 +82,7 @@ func _toggle_row(label: String, key: String) -> void:
 	if on:
 		b.add_theme_stylebox_override("normal", LKUI.box(Color(0.10, 0.42, 0.34, 0.95), 13, LKUI.C_MINT, 2))
 	b.pressed.connect(func() -> void:
+		AudioManager.play_toggle()
 		SettingsManager.set_value(key, not on)
 		SceneRouter.go("settings", false)
 	)

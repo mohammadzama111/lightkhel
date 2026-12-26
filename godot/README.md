@@ -41,3 +41,21 @@ dev/build_apk.sh
 
 The keystore and its password are never committed. The script copies the project to a temp
 directory, fills the signing fields there, exports, and deletes the temp copy.
+
+## Version
+
+Current: `0.1.4` (versionCode 5), package `com.zamacity.lightkhel`, ARMv7 + ARM64, Compatibility renderer.
+
+## Run it
+
+```
+godot --path .                        # normal boot
+godot --path . -- --route=classic_arena
+godot --path . scenes/gameplay/classic_arena.tscn -- --arena [--practice] [--wave=3]
+godot --path . scenes/gameplay/camera_mode.tscn -- [--no-camera]
+```
+
+Self-tests that print a pass line: `--tut-test` (practice tutorial), `--pause-test` (pause menu),
+`--spawn-test` (target spawn distances), `--set-test` (settings round-trip, run on the settings scene),
+`--lo-test` (loadout save, run on the loadout scene), `--upg-test` (upgrade levels, run on the upgrade lab),
+`--selftest` (arena tag check).

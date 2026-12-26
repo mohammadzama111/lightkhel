@@ -23,6 +23,8 @@ const SFX_FIRE := preload("res://assets/sfx/laser.wav")
 const SFX_EMPTY := preload("res://assets/sfx/empty.wav")
 const SFX_RELOAD := preload("res://assets/sfx/reload.wav")
 const SFX_HIT := preload("res://assets/sfx/hit.wav")
+const SFX_WAVE := preload("res://assets/sfx/wave_start.wav")
+const SFX_TAG := preload("res://assets/sfx/tag_ok.wav")
 
 var cam: Camera3D
 var accent := C_MINT
@@ -74,6 +76,8 @@ var sfx_fire: AudioStreamPlayer
 var sfx_empty: AudioStreamPlayer
 var sfx_reload: AudioStreamPlayer
 var sfx_hit: AudioStreamPlayer
+var sfx_wave: AudioStreamPlayer
+var sfx_tag: AudioStreamPlayer
 var _muzzle_node: MeshInstance3D
 var firing_cool := 0.0
 var wave_pending := 0
@@ -83,11 +87,17 @@ var hud_wave: Label
 var hud_ammo: Label
 var hit_marker: ColorRect
 var _practice := false
+var _team := false
+var team_a := 0
+var team_b := 0
+var _bot_a_t := 3.5
+var _bot_b_t = 4.2
 var _shot_path := ""
 var _frames := 0
 
 func _ready() -> void:
 	_apply_loadout()
+	AudioManager.play_music()
 	_build_room()
 	_build_player()
 	_build_hud()
@@ -95,6 +105,7 @@ func _ready() -> void:
 		if a.begins_with("--shot="):
 			_shot_path = a.substr(7)
 	_practice = "--practice" in OS.get_cmdline_user_args() or GameManager.current_mode == "practice"
+	_team = "--team" in OS.get_cmdline_user_args() or GameManager.current_mode == "team"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--wave="):
 			wave = maxi(1, int(a.substr(7)))
@@ -103,6 +114,20 @@ func _ready() -> void:
 	_start_match()
 	if "--selftest" in OS.get_cmdline_user_args():
 		_selftest()
+	if "--pause-shot" in OS.get_cmdline_user_args():
+		_open_pause()
+		for i in 4:
+			await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/downloads/lk-pause.png")
+		print("SHOT /downloads/lk-pause.png")
+		get_tree().quit()
+	if "--pause-test" in OS.get_cmdline_user_args():
+		await get_tree().process_frame
+		_open_pause()
+		var shown := _pause_layer != null and get_tree().paused
+		_close_pause()
+		var resumed := not get_tree().paused
+		print("PAUSE_TEST overlay=%s paused=%s resumed=%s" % [str(shown), str(shown), str(resumed)])
 
 func _build_room() -> void:
 	var env := WorldEnvironment.new()
@@ -339,7 +364,7 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(root)
 
-	hud_score = _hud_label(root, Vector2(88, 20), "SCORE  0", 20, C_TEXT)
+	hud_score = _hud_label(root, Vector2(124, 20), "SCORE  0", 20, C_TEXT)
 	hud_health = _hud_label(root, Vector2(88, 52), "ENERGY", 13, C_MUTED)
 	# energy meter under the score
 	var meter_bg := Panel.new()
@@ -421,13 +446,15 @@ func _build_hud() -> void:
 	root.add_child(hit_marker)
 
 	# pause, top-left corner
-	var pause := LKUI.square("II", accent, 44)
-	pause.position = Vector2(24, 16)
-	pause.pressed.connect(func() -> void: SceneRouter.go("main_menu"))
+	var pause := LKUI.square("", accent, 84)
+	pause.icon = LKUI.icon("pause")
+	pause.add_theme_constant_override("icon_max_width", 36)
+	pause.position = Vector2(20, 14)
+	pause.pressed.connect(_open_pause)
 	root.add_child(pause)
 
 	# TAG is the biggest button on screen
-	var fire := LKUI.button("TAG", accent, true)
+	var fire := LKUI.button("TAG", accent, true, "tag")
 	fire.position = Vector2(1108, 592)
 	fire.custom_minimum_size = Vector2(140, 100)
 	fire.add_theme_font_size_override("font_size", 20)
@@ -440,6 +467,8 @@ func _build_hud() -> void:
 	sfx_empty = _sfx_player(SFX_EMPTY, -8.0)
 	sfx_reload = _sfx_player(SFX_RELOAD, -6.0)
 	sfx_hit = _sfx_player(SFX_HIT, -3.0)
+	sfx_wave = _sfx_player(SFX_WAVE, -2.0)
+	sfx_tag = _sfx_player(SFX_TAG, -4.0)
 	root.add_child(fire)
 
 func _hud_label(parent: Control, pos: Vector2, text: String, size: int, col: Color) -> Label:
@@ -465,6 +494,8 @@ func _load_targets() -> void:
 			target_defs[String(t.get("id", ""))] = t
 
 func _start_wave() -> void:
+	if sfx_wave != null and wave > 1:
+		sfx_wave.play()
 	wave_pending = 3 + wave
 	for i in wave_pending:
 		_spawn_drone(i)
@@ -715,6 +746,7 @@ func _process(delta: float) -> void:
 		_tut_update(delta)
 	_update_drones(delta)
 	_update_orbs(delta)
+	_team_tick(delta)
 	firing_cool = max(0.0, firing_cool - delta)
 	if reloading and firing_cool <= 0.0:
 		reloading = false
@@ -739,6 +771,43 @@ func _update_look(delta: float) -> void:
 		pitch -= kb.y * 1.6 * delta
 	pitch = clamp(pitch, -1.2, 1.2)
 	cam.rotation = Vector3(pitch, yaw, 0)
+
+# Team mode without LAN: you plus a bot teammate against two rival bots.
+# Both sides collect the same targets; whoever banks more points before the timer wins.
+func _team_tick(delta: float) -> void:
+	if not _team:
+		return
+	_bot_a_t -= delta
+	_bot_b_t -= delta
+	if _bot_a_t <= 0.0:
+		_bot_a_t = randf_range(4.0, 6.5)
+		_bot_tag(0)
+	if _bot_b_t <= 0.0:
+		_bot_b_t = randf_range(3.2, 5.4)
+		_bot_tag(1)
+
+func _bot_tag(side: int) -> void:
+	if orbs.is_empty():
+		return
+	var pick: Node3D = null
+	for o in orbs:
+		if is_instance_valid(o) and int(o.get_meta("hp", 1)) <= 1:
+			pick = o
+			break
+	if pick == null:
+		return
+	var pts := int(pick.get_meta("points", 10))
+	if side == 0:
+		team_a += pts
+	else:
+		team_b += pts
+	_death_fx(pick.global_position)
+	orbs.erase(pick)
+	pick.queue_free()
+	if match_ctl != null:
+		match_ctl.score = int(match_ctl.score) + 0
+	_update_hud()
+	print("BOT_TAG side=%s pts=%d a=%d b=%d" % ["you" if side == 0 else "rivals", pts, team_a, team_b])
 
 func _update_drones(delta: float) -> void:
 	for d in drones:
@@ -777,7 +846,11 @@ func _start_match() -> void:
 	match_ctl.finished.connect(_on_match_finished)
 	if _practice and not explicit_seconds:
 		match_seconds = 300.0
+	if _team and not explicit_seconds:
+		match_seconds = 90.0
 	match_ctl.start("practice" if _practice else "solo", match_seconds)
+	if _team:
+		print("TEAM_START you=A rival=B seconds=%d" % int(match_seconds))
 	if _practice:
 		_practice_hints()
 		for a in OS.get_cmdline_user_args():
@@ -939,17 +1012,89 @@ func _tutorial_selftest() -> void:
 	get_tree().quit()
 
 func _on_match_tick(remaining: float) -> void:
-	if hud_wave != null:
+	if _team and hud_wave != null:
+		hud_wave.text = "YOU %d   ·   RIVALS %d   ·   %ds" % [team_a, team_b, int(ceil(remaining))]
+	elif hud_wave != null:
 		if _practice:
 			hud_wave.text = "PRACTICE   ·   %ds" % int(ceil(remaining))
 		else:
 			hud_wave.text = "WAVE %d   ·   %ds" % [wave, int(ceil(remaining))]
 
+var _pause_layer: CanvasLayer
+var _leaving_to_menu := false
+
+# real pause: the round stops, and the player can resume, change settings, or leave
+func _open_pause() -> void:
+	if _pause_layer != null and is_instance_valid(_pause_layer):
+		return
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 8
+	_pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_pause_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.02, 0.05, 0.10, 0.72)
+	shade.size = Vector2(1280, 720)
+	_pause_layer.add_child(shade)
+	var box := Panel.new()
+	box.position = Vector2(390, 170)
+	box.size = Vector2(500, 380)
+	box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.97), 18, Color(1, 1, 1, 0.14), 1))
+	_pause_layer.add_child(box)
+	var title := Label.new()
+	title.text = "PAUSED"
+	title.position = Vector2(28, 24)
+	title.add_theme_font_override("font", LKUI.DISPLAY)
+	title.add_theme_font_size_override("font_size", 30)
+	box.add_child(title)
+	var res := LKUI.button("RESUME", accent, true, "play")
+	res.position = Vector2(28, 92)
+	res.size = Vector2(444, 64)
+	res.pressed.connect(_close_pause)
+	box.add_child(res)
+	var setb := LKUI.button("SETTINGS", accent, true, "settings")
+	setb.position = Vector2(28, 172)
+	setb.size = Vector2(444, 64)
+	setb.pressed.connect(func() -> void:
+		_close_pause()
+		SceneRouter.go("settings"))
+	box.add_child(setb)
+	var home := LKUI.button("MAIN MENU", Color("#e0574a"), true, "home")
+	home.position = Vector2(28, 252)
+	home.size = Vector2(444, 64)
+	home.pressed.connect(_pause_main_menu)
+	box.add_child(home)
+	var note := Label.new()
+	note.text = "Leaving saves this round's coins and XP."
+	note.position = Vector2(28, 328)
+	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", LKUI.C_MUTED)
+	box.add_child(note)
+	get_tree().paused = true
+
+func _close_pause() -> void:
+	get_tree().paused = false
+	if _pause_layer != null and is_instance_valid(_pause_layer):
+		_pause_layer.queue_free()
+	_pause_layer = null
+
+func _pause_main_menu() -> void:
+	_leaving_to_menu = true
+	get_tree().paused = false
+	if match_ctl != null:
+		match_ctl.finish()
+	else:
+		SceneRouter.go("main_menu")
+
 func _on_match_finished(result: Dictionary) -> void:
+	if _team:
+		result["team_a"] = team_a
+		result["team_b"] = team_b
+		result["winner"] = "you" if team_a >= team_b else "rivals"
+		print("TEAM_END you=%d rivals=%d winner=%s" % [team_a, team_b, String(result["winner"])])
 	print("MATCH_END score=%d tags=%d shots=%d accuracy=%.2f combo=%d xp=%d coins=%d" % [
 		int(result["score"]), int(result["tags"]), int(result["shots"]),
 		float(result["accuracy"]), int(result["best_combo"]), int(result["xp"]), int(result["coins"])])
-	SceneRouter.go("results")
+	SceneRouter.go("main_menu" if _leaving_to_menu else "results")
 
 func _fire() -> void:
 	if reloading or firing_cool > 0.0:
@@ -990,6 +1135,8 @@ func _fire() -> void:
 		_flash_hit()
 		if ohp <= 0:
 			_tut_tagged = true
+			if sfx_tag != null:
+				sfx_tag.play()
 			_pop_orb(drone)
 		else:
 			# shield break: the shell drops, the orb itself stays and has to be tagged again

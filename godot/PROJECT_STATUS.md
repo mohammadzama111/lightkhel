@@ -3,10 +3,36 @@
 Master brief: `MASTER_GAME_SPEC.md` (the user's 21-section specification). This file is the
 honest state of the project against that spec. It is updated at the end of every stage.
 
-**Current phase:** Phase 1 — Foundation (in progress)
+**Current phase:** Phase 2 — solo / practice / Classic 3D playable; progression wired; LAN not started
 **Engine:** Godot 4.7.2 stable, Compatibility renderer (OpenGL ES 3), landscape, 1280x720 design canvas with `canvas_items` stretch and `expand` aspect.
-**Package:** `com.zamacity.lightkhel`, versionName `1.0.0-dev`
+**Package:** `com.zamacity.lightkhel`, versionName `0.1.5`, versionCode `6`
 **Repo:** github.com/mohammadzama111/lightkhel, subfolder `godot/`
+
+## This build (0.1.4)
+
+Verified by running, not by inspection:
+
+| Area | State | Evidence |
+| --- | --- | --- |
+| Solo / Practice / Classic 3D | Playable | 18 routes boot clean on the packed release build (`ROUTES_ERRORS=0`) |
+| Practice tutorial | Done | 5 steps advance on real actions; `TUT_TEST pass=5/5 replay_button=true saved=true` |
+| Camera mode + permission fallback | Done | fallback panel with RETRY / PLAY CLASSIC 3D; `CameraServer.set_monitoring_feeds(true)` now called |
+| Loadout affects the match | Done | `LOADOUT_TEST ... pass=true`, and an in-match still with no override shows amber theme + brackets reticle |
+| Upgrade purchases saved | Done | `UPG_TEST slot=2 before=1 saved=3 restored=3 pass=true` |
+| Rewards banked | Done | results were shown but never saved; `end_match` now banks coins/XP — `SAVE coins=15 matches=1` |
+| Mission conditions | Partly | round counters written at `end_match`; `practice_rounds` confirmed in `save.json` |
+| Settings | Wired and saved | `SETTINGS_TEST bus_muted=true bus_db=-9.12 disk_master=0.35 disk_render_scale=0.70 disk_gyro=true` |
+| Pause menu | Done | RESUME / SETTINGS / MAIN MENU, tree paused; `PAUSE_TEST overlay=true paused=true resumed=true` |
+| Audio | Ambient loop, wave cue, tag confirm, UI click/toggle wired | `AUDIO_TEST buses=["Master","Music","SFX"] music_playing=true music_loop=true music_len=16.00` |
+| Gallery | Device + drone previews, target list, cosmetics state | still `lk-gallery.png` |
+| Touch targets | Every button at least 96x88 canvas units (48dp on a 720p phone) | `BUTTONS_TEST` on every screen: `too_small=0 unwired=0` |
+| Button icons | 26 in-repo SVG icons, icon + label on every button | menu / settings / gallery stills |
+| Team mode | You plus a bot ally against rival bots, team score and timer | `TEAM_END you=10 rivals=25 winner=rivals` from a 14 s round |
+| LAN (Phase 5) | ENet host/join with 4-digit room code, UDP discovery and manual IP fallback | two-process test: host `code=1234`, client `client_connected state=connected`, host `peer_connected players=2` |
+
+Not verified anywhere yet: anything that needs the phone itself (touch feel, frame rate,
+gyro behaviour, speaker output). No APK in this project has been launched on a device or an
+emulator by the build agent; those checks belong to the device test.
 
 ## Phase map
 

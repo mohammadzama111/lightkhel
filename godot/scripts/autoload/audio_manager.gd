@@ -2,8 +2,11 @@ extends Node
 ## Music and SFX through named buses; one place that knows how to play UI sounds.
 
 const CLICK := preload("res://assets/sfx/click.wav")
+const TOGGLE := preload("res://assets/sfx/ui_toggle.wav")
+const AMBIENT := preload("res://assets/sfx/ambient_loop.wav")
 
 var _ui: AudioStreamPlayer
+var _music: AudioStreamPlayer
 
 func _ready() -> void:
 	_ensure_bus("Music")
@@ -11,7 +14,45 @@ func _ready() -> void:
 	_ui = AudioStreamPlayer.new()
 	_ui.bus = "SFX"
 	add_child(_ui)
+	_music = AudioStreamPlayer.new()
+	_music.bus = "Music"
+	_music.volume_db = -6.0
+	add_child(_music)
 	apply_volumes()
+
+# background loop; menus and matches share one player so the loop never stacks
+func play_music(stream: AudioStream = null, loop: bool = true) -> void:
+	if _music == null:
+		return
+	var s: AudioStream = stream if stream != null else AMBIENT
+	if s is AudioStreamWAV:
+		(s as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD if loop else AudioStreamWAV.LOOP_DISABLED
+	if _music.stream == s and _music.playing:
+		return
+	_music.stream = s
+	_music.play()
+
+func stop_music() -> void:
+	if _music != null:
+		_music.stop()
+
+func play_toggle() -> void:
+	play_ui(TOGGLE)
+
+func selftest() -> void:
+	play_music()
+	var loop_ok := false
+	if _music != null and _music.stream is AudioStreamWAV:
+		loop_ok = (_music.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD
+	print("AUDIO_TEST buses=%s music_playing=%s music_loop=%s music_len=%.2f click_len=%.2f toggle_len=%.2f master_db=%.2f music_db=%.2f sfx_db=%.2f" % [
+		str([AudioServer.get_bus_name(0), AudioServer.get_bus_name(AudioServer.get_bus_index("Music")), AudioServer.get_bus_name(AudioServer.get_bus_index("SFX"))]),
+		str(is_music_playing()), str(loop_ok),
+		float(_music.stream.get_length()) if _music.stream != null else 0.0,
+		CLICK.get_length(), TOGGLE.get_length(),
+		AudioServer.get_bus_volume_db(0), AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")), AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))])
+
+func is_music_playing() -> bool:
+	return _music != null and _music.playing
 
 func _ensure_bus(bus_name: String) -> void:
 	if AudioServer.get_bus_index(bus_name) == -1:

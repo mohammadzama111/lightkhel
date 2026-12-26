@@ -110,18 +110,18 @@ func _camera_fallback(_fb: ColorRect) -> void:
 	body.add_theme_color_override("font_color", Color("#b9c7d6"))
 	box.add_child(body)
 
-	var retry := LKUI.button("RETRY CAMERA", C_MINT, true)
-	retry.position = Vector2(24, 168)
-	retry.size = Vector2(270, 58)
+	var retry := LKUI.button("RETRY CAMERA", LKUI.C_MINT, false, "retry")
+	retry.position = Vector2(24, 166)
+	retry.size = Vector2(300, 72)
 	retry.pressed.connect(func() -> void:
 		if _attach_feed():
 			_fb_rect.visible = false
 			layer.queue_free())
 	box.add_child(retry)
 
-	var classic := LKUI.button("PLAY CLASSIC 3D", Color("#2a6fb0"), true)
-	classic.position = Vector2(310, 168)
-	classic.size = Vector2(286, 58)
+	var classic := LKUI.button("PLAY CLASSIC 3D", Color("#2a6fb0"), false, "classic")
+	classic.position = Vector2(340, 166)
+	classic.size = Vector2(320, 72)
 	classic.pressed.connect(func() -> void: SceneRouter.go("classic_arena"))
 	box.add_child(classic)
 

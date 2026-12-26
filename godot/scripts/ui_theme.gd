@@ -32,12 +32,26 @@ static func box(col: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: 
 		s.set_border_width_all(bw)
 	return s
 
-static func button(text: String, accent: Color = C_MINT, big := false, icon := "") -> Button:
+static func icon(name: String) -> Texture2D:
+	if name == "":
+		return null
+	var path := "res://assets/icons/%s.svg" % name
+	return load(path) if ResourceLoader.exists(path) else null
+
+## Touch-first button: never smaller than 200x88 canvas units (~48dp on a 720p phone),
+## icon on the left, label on the right, so it is readable and tappable with a thumb.
+static func button(text: String, accent: Color = C_MINT, big := false, icon_name := "") -> Button:
 	var b := Button.new()
-	b.text = (icon + "\n" + text) if icon != "" else text
-	b.custom_minimum_size = Vector2(96, 64) if big else Vector2(96, 48)
+	b.text = text
+	b.custom_minimum_size = Vector2(240, 104) if big else Vector2(200, 88)
+	var tex := icon(icon_name)
+	if tex != null:
+		b.icon = tex
+		b.add_theme_constant_override("icon_max_width", 44 if big else 36)
+		b.expand_icon = false
+		b.add_theme_constant_override("h_separation", 14)
 	b.add_theme_font_override("font", MEDIUM)
-	b.add_theme_font_size_override("font_size", 16 if big else 14)
+	b.add_theme_font_size_override("font_size", 24 if big else 19)
 	b.add_theme_color_override("font_color", C_TEXT)
 	b.add_theme_color_override("font_hover_color", C_TEXT)
 	b.add_theme_color_override("font_pressed_color", C_TEXT)
@@ -56,6 +70,40 @@ static func button(text: String, accent: Color = C_MINT, big := false, icon := "
 		tw.tween_property(b, "scale", Vector2.ONE, 0.09)
 	)
 	b.pressed.connect(func() -> void: _click(b))
+	return b
+
+## Icon-over-label tile: the label gets the full width because it is a Label child,
+## not the Button's own text (which clips when an icon shares the row).
+static func tile(label: String, icon_name: String, accent: Color = C_MINT, size := Vector2(102, 88)) -> Button:
+	var b := Button.new()
+	b.text = ""
+	b.custom_minimum_size = size
+	b.size = size
+	b.add_theme_stylebox_override("normal", box(C_SURFACE, 10, C_LINE, 1))
+	b.add_theme_stylebox_override("hover", box(accent.darkened(0.55), 10, accent, 2))
+	b.add_theme_stylebox_override("pressed", box(accent.darkened(0.35), 10, accent, 2))
+	b.pressed.connect(func() -> void: _click(b))
+	var tex := icon(icon_name)
+	if tex != null:
+		var ic := TextureRect.new()
+		ic.texture = tex
+		ic.custom_minimum_size = Vector2(28, 28)
+		ic.size = Vector2(28, 28)
+		ic.position = Vector2((size.x - 28) * 0.5, 8)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ic)
+	var l := Label.new()
+	l.text = label
+	l.position = Vector2(0, size.y - 26)
+	l.size = Vector2(size.x, 20)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", MEDIUM)
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", C_TEXT)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(l)
 	return b
 
 static func pill(text: String, accent: Color = C_MINT) -> Button:

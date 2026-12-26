@@ -22,6 +22,9 @@ var _underlines: Array[Panel] = []
 var _cards: Array[Control] = []
 
 func _ready() -> void:
+	_enforce_touch_menu.call_deferred()
+	if OS.get_cmdline_user_args().has("--buttons-test"):
+		_menu_buttons_test.call_deferred()
 	for a in OS.get_cmdline_user_args():
 		if a == "--arena":
 			get_tree().call_deferred("change_scene_to_file", "res://scenes/gameplay/classic_arena.tscn")
@@ -141,26 +144,29 @@ func _build_topbar() -> void:
 	bar.add_child(lk)
 
 	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(300, 8)
-	tabs.add_theme_constant_override("separation", 26)
+	tabs.position = Vector2(120, 2)
+	tabs.add_theme_constant_override("separation", 6)
 	bar.add_child(tabs)
 	for i in _tabs.size():
 		var holder := Control.new()
-		holder.custom_minimum_size = Vector2(112, 46)
+		holder.custom_minimum_size = Vector2(144, 96)
 		tabs.add_child(holder)
 		var b := Button.new()
 		b.text = String(_tabs[i])
+		b.icon = LKUI.icon(["home", "loadout", "leaderboard", "rewards"][i])
+		b.add_theme_constant_override("icon_max_width", 30)
+		b.add_theme_constant_override("h_separation", 8)
 		b.flat = true
-		b.position = Vector2(0, 6)
-		b.custom_minimum_size = Vector2(112, 30)
-		b.add_theme_font_size_override("font_size", 13)
+		b.position = Vector2(0, 4)
+		b.custom_minimum_size = Vector2(144, 88)
+		b.add_theme_font_size_override("font_size", 17)
 		b.add_theme_color_override("font_color", C_TEXT if i == 0 else C_MUTED)
 		b.add_theme_color_override("font_hover_color", C_TEXT)
 		b.pressed.connect(_on_tab.bind(i))
 		holder.add_child(b)
 		var ul := Panel.new()
-		ul.position = Vector2(32, 40)
-		ul.size = Vector2(48, 3)
+		ul.position = Vector2(18, 90)
+		ul.size = Vector2(104, 4)
 		ul.add_theme_stylebox_override("panel", _flat(C_MINT, 2))
 		ul.visible = i == 0
 		holder.add_child(ul)
@@ -168,40 +174,67 @@ func _build_topbar() -> void:
 		_underlines.append(ul)
 
 	var coin := Panel.new()
-	coin.position = Vector2(980, 14)
-	coin.size = Vector2(132, 34)
+	coin.position = Vector2(888, 22)
+	coin.size = Vector2(136, 56)
 	coin.add_theme_stylebox_override("panel", _flat(Color(0.07, 0.14, 0.26, 0.95), 17, Color(0.25, 0.42, 0.66, 0.6), 1))
 	bar.add_child(coin)
 	var orb := Panel.new()
-	orb.position = Vector2(8, 7)
-	orb.size = Vector2(20, 20)
+	orb.position = Vector2(12, 16)
+	orb.size = Vector2(24, 24)
 	orb.add_theme_stylebox_override("panel", _flat(Color(0.28, 0.62, 0.95, 1.0), 10))
 	coin.add_child(orb)
 	var cl := Label.new()
 	cl.text = "1,250"
-	cl.position = Vector2(34, 7)
-	cl.add_theme_font_size_override("font_size", 14)
+	cl.position = Vector2(44, 16)
+	cl.add_theme_font_size_override("font_size", 18)
 	cl.add_theme_color_override("font_color", C_TEXT)
 	coin.add_child(cl)
-	var plus := LKUI.square("+", C_MINT, 22)
-	plus.position = Vector2(100, 6)
-	coin.add_child(plus)
+	var plus := LKUI.square("", C_MINT, 96)
+	plus.icon = LKUI.icon("plus")
+	plus.add_theme_constant_override("icon_max_width", 34)
+	plus.position = Vector2(1044, 4)
+	plus.custom_minimum_size = Vector2(96, 96)
+	plus.size = Vector2(96, 96)
+	plus.set_meta("no_enforce", true)
+	bar.add_child(plus)
 
-	var gear := LKUI.square("G", C_MINT, 38)
-	gear.position = Vector2(1122, 12)
+	var gear := LKUI.square("", C_MINT, 96)
+	gear.position = Vector2(1160, 4)
+	gear.custom_minimum_size = Vector2(96, 96)
+	gear.size = Vector2(96, 96)
+	gear.set_meta("no_enforce", true)
 	bar.add_child(gear)
+	var gtex := TextureRect.new()
+	gtex.texture = LKUI.icon("settings")
+	gtex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gtex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gtex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gtex.offset_left = 26
+	gtex.offset_top = 26
+	gtex.offset_right = -26
+	gtex.offset_bottom = -26
+	gtex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear.add_child(gtex)
 
 # ---------------------------------------------------------------- title band
 
 func _build_titleband() -> void:
 	var band := Panel.new()
-	band.position = Vector2(40, 84)
-	band.size = Vector2(1200, 132)
+	band.position = Vector2(40, 104)
+	band.size = Vector2(1200, 118)
 	band.add_theme_stylebox_override("panel", _band_style())
 	add_child(band)
 
-	var back := LKUI.square("<", C_MINT, 46)
-	back.position = Vector2(16, 40)
+	var back := LKUI.square("", C_MINT, 60)
+	back.icon = LKUI.icon("back")
+	back.add_theme_constant_override("icon_max_width", 28)
+	back.add_theme_stylebox_override("normal", LKUI.box(Color(0, 0, 0, 0), 14))
+	back.add_theme_stylebox_override("hover", LKUI.box(Color(1, 1, 1, 0.10), 14))
+	back.add_theme_stylebox_override("pressed", LKUI.box(Color(1, 1, 1, 0.16), 14))
+	back.custom_minimum_size = Vector2(96, 88)
+	back.size = Vector2(96, 88)
+	back.set_meta("no_enforce", true)
+	back.position = Vector2(2, -2)
 	band.add_child(back)
 
 	var title := Label.new()
@@ -230,13 +263,14 @@ func _build_titleband() -> void:
 func _build_cards() -> void:
 	var row := HBoxContainer.new()
 	row.position = Vector2(92, 236)
-	row.size = Vector2(1096, 400)
-	row.add_theme_constant_override("separation", 30)
+	row.size = Vector2(1150, 352)
+	row.add_theme_constant_override("separation", 24)
 	add_child(row)
 	var modes := [
 		{"name": "SOLO", "sub": "Wave after wave, offline", "accent": C_SOLO, "scene": "sunset", "route": "solo_match", "badge": "S"},
 		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "classic", "route": "classic_arena", "badge": "3D"},
 		{"name": "CAMERA MODE", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "camera", "route": "camera_mode", "badge": "@"},
+		{"name": "TEAM", "sub": "You + bot ally vs rivals", "accent": C_SOLO, "scene": "classic", "route": "classic_arena", "mode": "team", "badge": "T"},
 	]
 	for i in modes.size():
 		row.add_child(_card(modes[i], i))
@@ -244,14 +278,14 @@ func _build_cards() -> void:
 func _card(m: Dictionary, index: int) -> Control:
 	var a: Color = m["accent"]
 	var card := Panel.new()
-	card.custom_minimum_size = Vector2(345, 400)
+	card.custom_minimum_size = Vector2(258, 340)
 	card.add_theme_stylebox_override("panel", _flat(C_CARD, 16, Color(0.22, 0.38, 0.60, 0.55), 1))
-	card.pivot_offset = Vector2(172, 200)
+	card.pivot_offset = Vector2(129, 170)
 	card.rotation = deg_to_rad(-1.6 + 1.6 * float(index))
 
 	var art := Panel.new()
 	art.position = Vector2(12, 12)
-	art.size = Vector2(321, 288)
+	art.size = Vector2(234, 228)
 	art.clip_contents = true
 	art.add_theme_stylebox_override("panel", _flat(a.darkened(0.55), 12))
 	card.add_child(art)
@@ -281,7 +315,7 @@ func _card(m: Dictionary, index: int) -> Control:
 	var stage := _card_stage(String(m["scene"]))
 	var view := SubViewportContainer.new()
 	view.position = Vector2.ZERO
-	view.size = Vector2(321, 288)
+	view.size = Vector2(234, 228)
 	view.stretch = true
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(stage)
@@ -297,21 +331,21 @@ func _card(m: Dictionary, index: int) -> Control:
 
 	var name_lbl := Label.new()
 	name_lbl.text = String(m["name"])
-	name_lbl.position = Vector2(16, 314)
+	name_lbl.position = Vector2(14, 250)
 	name_lbl.add_theme_font_size_override("font_size", 26)
 	name_lbl.add_theme_color_override("font_color", C_TEXT)
 	card.add_child(name_lbl)
 
 	var sub := Label.new()
 	sub.text = String(m["sub"])
-	sub.position = Vector2(16, 348)
+	sub.position = Vector2(14, 284)
 	sub.add_theme_font_size_override("font_size", 13)
 	sub.add_theme_color_override("font_color", C_MUTED)
 	card.add_child(sub)
 
 	var bar := Panel.new()
-	bar.position = Vector2(16, 376)
-	bar.size = Vector2(313, 5)
+	bar.position = Vector2(14, 314)
+	bar.size = Vector2(228, 5)
 	bar.add_theme_stylebox_override("panel", _flat(a, 3))
 	card.add_child(bar)
 
@@ -333,43 +367,42 @@ func _card(m: Dictionary, index: int) -> Control:
 			var tw := card.create_tween()
 			tw.tween_property(card, "scale", Vector2(0.97, 0.97), 0.06)
 			tw.tween_property(card, "scale", Vector2.ONE, 0.10)
-			if String(m["name"]) == "SOLO":
-				await get_tree().create_timer(0.12).timeout
-				SceneRouter.go(String(m.get("route", "classic_arena")))
+			await get_tree().create_timer(0.10).timeout
+			if m.has("mode"):
+				GameManager.current_mode = String(m["mode"])
+			else:
+				GameManager.current_mode = ""
+			SceneRouter.go(String(m.get("route", "classic_arena")))
 	)
 	_cards.append(card)
 	return card
 
 func _build_bottombar() -> void:
 	var strip := Panel.new()
-	strip.position = Vector2(0, 660)
-	strip.size = Vector2(1280, 60)
+	strip.position = Vector2(0, 618)
+	strip.size = Vector2(1280, 102)
 	strip.add_theme_stylebox_override("panel", _flat(Color(0.04, 0.09, 0.18, 0.88), 0))
 	add_child(strip)
 	var entries := [
-		["PROFILE", "profile"], ["MISSIONS", "missions"], ["REWARDS", "rewards"],
-		["LOADOUT", "loadout"], ["GALLERY", "gallery"], ["UPGRADE LAB", "upgrade_lab"],
-		["RANKS", "leaderboard"], ["SETTINGS", "settings"], ["HOW TO PLAY", "how_to_play"],
-		["CREDITS", "credits"], ["LAN", "lan"],
+		["PROFILE", "profile", "profile"], ["MISSIONS", "missions", "missions"],
+		["REWARDS", "rewards", "rewards"], ["LOADOUT", "loadout", "loadout"],
+		["GALLERY", "gallery", "gallery"], ["UPGRADE", "upgrade_lab", "upgrade"],
+		["RANKS", "leaderboard", "leaderboard"], ["SETTINGS", "settings", "settings"],
+		["HELP", "how_to_play", "howto"], ["CREDITS", "credits", "credits"],
+		["LAN", "lan", "lan"], ["EXIT", "quit", "close"],
 	]
-	var x := 22.0
+	# one row of twelve: 100x88 each, icon above the label, thumb-sized on a phone
+	var i := 0
 	for e in entries:
-		var b := LKUI.pill(String(e[0]), C_MINT)
-		b.position = Vector2(x, 14)
-		b.custom_minimum_size = Vector2(98, 32)
-		b.size = Vector2(98, 32)
-		b.add_theme_font_size_override("font_size", 11)
+		var b := LKUI.tile(String(e[0]), String(e[2]), C_MINT, Vector2(102, 88))
+		b.position = Vector2(4 + float(i) * 106.0, 6)
 		var route := String(e[1])
-		b.pressed.connect(func() -> void: SceneRouter.go(route))
+		if route == "quit":
+			b.pressed.connect(_confirm_exit)
+		else:
+			b.pressed.connect(func() -> void: SceneRouter.go(route))
 		strip.add_child(b)
-		x += 100.0
-	var quit := LKUI.pill("EXIT", Color("#ff8a3d"))
-	quit.position = Vector2(1140, 14)
-	quit.custom_minimum_size = Vector2(100, 32)
-	quit.size = Vector2(100, 32)
-	quit.add_theme_font_size_override("font_size", 11)
-	quit.pressed.connect(_confirm_exit)
-	strip.add_child(quit)
+		i += 1
 
 func _confirm_exit() -> void:
 	var dlg := ConfirmationDialog.new()
@@ -708,3 +741,32 @@ func _bolt(parent: Node, pos: Vector3) -> void:
 	mat.albedo_color = Color("#c8fbff")
 	mi.material_override = mat
 	parent.add_child(mi)
+
+func _enforce_touch_menu() -> void:
+	await get_tree().process_frame
+	for n in find_children("*", "Button", true, false):
+		var b := n as Button
+		if b == null or b.has_meta("no_enforce"):
+			continue
+		b.custom_minimum_size = Vector2(maxf(b.custom_minimum_size.x, 96.0), maxf(b.custom_minimum_size.y, 88.0))
+		if b.size.x < 96.0 or b.size.y < 88.0:
+			b.size = Vector2(maxf(b.size.x, 96.0), maxf(b.size.y, 88.0))
+
+func _menu_buttons_test() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var list: Array[Button] = []
+	for n in find_children("*", "Button", true, false):
+		list.append(n as Button)
+	var small := 0
+	var unwired := 0
+	for b in list:
+		var conns := b.pressed.get_connections().size()
+		var sz := b.size if b.size.length() > 0.0 else b.custom_minimum_size
+		var ok := sz.x >= 96.0 and sz.y >= 88.0
+		if not ok:
+			small += 1
+		if conns == 0:
+			unwired += 1
+		print("BUTTON screen=main_menu label=%s size=%dx%d wired=%d touch_ok=%s" % [b.text, int(sz.x), int(sz.y), conns, str(ok)])
+	print("BUTTONS_TEST screen=main_menu total=%d too_small=%d unwired=%d" % [list.size(), small, unwired])

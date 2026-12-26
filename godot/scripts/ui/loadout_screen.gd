@@ -13,7 +13,25 @@ func _ready() -> void:
 	_section("TAG DEVICE", "devices", "device", data.get("devices", []), current)
 	_section("RETICLE", "reticles", "reticle", data.get("reticles", []), current)
 	_section("COLOUR THEME", "themes", "theme", data.get("themes", []), current)
+	if OS.get_cmdline_user_args().has("--lo-test"):
+		_lo_selftest()
 	line("Loadout is cosmetic: it changes how the tag device, reticle and HUD look, never how far or how fast you tag.", C_MUTED, 15)
+
+func _lo_selftest() -> void:
+	await get_tree().process_frame
+	ProfileManager.set_loadout("device", "device_sun")
+	ProfileManager.set_loadout("theme", "amber")
+	ProfileManager.set_loadout("reticle", "brackets")
+	var disk: Dictionary = {}
+	var f := FileAccess.open("user://save.json", FileAccess.READ)
+	if f != null:
+		var parsed: Variant = JSON.parse_string(f.get_as_text())
+		if parsed is Dictionary:
+			disk = parsed
+	var lo: Dictionary = disk.get("profile", {}).get("loadout", {})
+	var ok := String(lo.get("device", "")) == "device_sun" and String(lo.get("theme", "")) == "amber" and String(lo.get("reticle", "")) == "brackets"
+	print("LOADOUT_TEST disk=%s pass=%s" % [str(lo), str(ok)])
+	get_tree().quit()
 
 func _section(title: String, _key: String, field: String, items: Array, current: Dictionary) -> void:
 	heading(title)
