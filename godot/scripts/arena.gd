@@ -66,20 +66,22 @@ func _build_room() -> void:
 	e.background_color = Color("#e6eef3")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#e2ecf3")
-	e.ambient_light_energy = 1.9
+	e.ambient_light_energy = 1.15
 	e.glow_enabled = true
 	e.glow_intensity = 0.8
 	e.glow_bloom = 0.15
 	e.fog_enabled = true
-	e.fog_light_color = Color("#e6eef3")
-	e.fog_density = 0.010
+	e.fog_light_color = Color("#cfdae3")
+	e.fog_density = 0.004
 	env.environment = e
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 1.5
+	sun.light_energy = 1.05
 	sun.rotation_degrees = Vector3(-58, -40, 0)
 	sun.light_color = Color("#ffffff")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)
 
 	# corner fills so the room reads as a room and not a black box; the mood stays dark
@@ -96,10 +98,8 @@ func _build_room() -> void:
 	floor_mesh.size = Vector2(ROOM * 2, ROOM * 2)
 	var floor := MeshInstance3D.new()
 	floor.mesh = floor_mesh
-	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color("#c8d6df")
-	fm.metallic = 0.1
-	fm.roughness = 0.85
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://assets/shaders/arena_floor.gdshader")
 	floor.material_override = fm
 	add_child(floor)
 
