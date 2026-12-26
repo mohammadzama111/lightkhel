@@ -235,8 +235,8 @@ func _build_cards() -> void:
 	add_child(row)
 	var modes := [
 		{"name": "SOLO", "sub": "Wave after wave, offline", "accent": C_SOLO, "scene": "sunset", "route": "solo_match"},
-		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "dusk", "route": "classic_arena"},
-		{"name": "CAMERA MODE", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "night", "route": "camera_mode"},
+		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "classic", "route": "classic_arena"},
+		{"name": "CAMERA MODE", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "camera", "route": "camera_mode"},
 	]
 	for i in modes.size():
 		row.add_child(_card(modes[i], i))
@@ -264,6 +264,10 @@ func _card(m: Dictionary, index: int) -> Control:
 	match String(m["scene"]):
 		"sunset":
 			g.set_color(0, Color("#ffb347")); g.set_color(1, Color("#7a2d18"))
+		"classic":
+			g.set_color(0, Color("#6fa8ff")); g.set_color(1, Color("#12203a"))
+		"camera":
+			g.set_color(0, Color("#b98cff")); g.set_color(1, Color("#1a1030"))
 		"dusk":
 			g.set_color(0, Color("#ff6fa5")); g.set_color(1, Color("#3a1140"))
 		_:
@@ -360,9 +364,9 @@ func _build_bottombar() -> void:
 		strip.add_child(b)
 		x += 100.0
 	var quit := LKUI.pill("EXIT", Color("#ff8a3d"))
-	quit.position = Vector2(1148, 14)
-	quit.custom_minimum_size = Vector2(90, 32)
-	quit.size = Vector2(90, 32)
+	quit.position = Vector2(1140, 14)
+	quit.custom_minimum_size = Vector2(100, 32)
+	quit.size = Vector2(100, 32)
 	quit.add_theme_font_size_override("font_size", 11)
 	quit.pressed.connect(_confirm_exit)
 	strip.add_child(quit)
@@ -444,7 +448,7 @@ func _apply_shot_arg() -> void:
 # drone / blaster models over hill layers, so the art is ours and it moves.
 
 const DRONE_MODEL := preload("res://assets/models/drone.glb")
-const BLASTER_MODEL := preload("res://assets/models/blaster.glb")
+const BLASTER_MODEL := preload("res://assets/models/emitter.glb")
 
 func _card_stage(kind: String) -> SubViewport:
 	var vp := SubViewport.new()
@@ -487,6 +491,44 @@ func _card_stage(kind: String) -> SubViewport:
 			var d := _fit(DRONE_MODEL.instantiate(), 1.25, Vector3(0.05, -0.02, 0.45), Vector3(8, 26, -10))
 			vp.add_child(d)
 			_rim(vp, Vector3(-1.2, 0.6, 1.2), Color("#ffb066"), 3.0)
+		"classic":
+			_ridge(vp, -0.5, -1.0, [0.26, 0.54, 0.34, 0.68, 0.44, 0.28, 0.58, 0.24], Color("#3f5a8a"))
+			_ridge(vp, -0.2, -1.2, [0.16, 0.34, 0.22, 0.44, 0.28, 0.18, 0.38, 0.14], Color("#22314f"))
+			var cd := _fit(DRONE_MODEL.instantiate(), 1.35, Vector3(0.0, 0.10, 0.5), Vector3(6, 24, -8))
+			vp.add_child(cd)
+			for cpos in [Vector3(-0.62, -0.42, 0.15), Vector3(0.55, -0.46, 0.0), Vector3(-0.05, -0.5, -0.35)]:
+				var crate := MeshInstance3D.new()
+				var cb := BoxMesh.new()
+				cb.size = Vector3(0.34, 0.34, 0.34)
+				crate.mesh = cb
+				crate.position = cpos
+				crate.rotation_degrees = Vector3(0, 18, 0)
+				var cm := StandardMaterial3D.new()
+				cm.albedo_color = Color("#20304f")
+				cm.roughness = 0.7
+				crate.material_override = cm
+				vp.add_child(crate)
+			_rim(vp, Vector3(-1.2, 0.5, 1.0), Color("#7fb2ff"), 3.2)
+		"camera":
+			_ridge(vp, -0.5, -1.1, [0.24, 0.50, 0.32, 0.62, 0.40, 0.26, 0.54, 0.22], Color("#4a3a7a"))
+			_ridge(vp, -0.2, -1.3, [0.15, 0.32, 0.21, 0.42, 0.27, 0.17, 0.36, 0.13], Color("#241a45"))
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 0.42
+			tm.outer_radius = 0.50
+			tm.rings = 32
+			tm.ring_segments = 10
+			ring.mesh = tm
+			ring.position = Vector3(0.0, 0.05, 0.15)
+			var rm := StandardMaterial3D.new()
+			rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			rm.albedo_color = Color(0.18, 0.89, 0.72, 0.55)
+			rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			ring.material_override = rm
+			vp.add_child(ring)
+			var cam_d := _fit(DRONE_MODEL.instantiate(), 1.05, Vector3(0.0, 0.02, 0.45), Vector3(4, 18, -6))
+			vp.add_child(cam_d)
+			_rim(vp, Vector3(-1.0, 0.4, 1.0), Color("#b98cff"), 3.0)
 		"dusk":
 			_ridge(vp, -0.5, -1.5, [0.26, 0.54, 0.34, 0.68, 0.44, 0.28, 0.58, 0.24], Color("#7a2b6a"))
 			_ridge(vp, -0.2, -1.7, [0.16, 0.34, 0.22, 0.44, 0.28, 0.18, 0.38, 0.14], Color("#40133f"))

@@ -3,7 +3,7 @@ extends Control
 ## rides on top of it, and the gyroscope aims. No ARCore anywhere - camera + gyro only.
 
 const DRONE := preload("res://assets/models/drone.glb")
-const BLASTER := preload("res://assets/models/blaster.glb")
+const BLASTER := preload("res://assets/models/emitter.glb")
 
 const C_MINT := Color("#2fe3b6")
 const C_TEXT := Color("#eaf1fb")
@@ -104,9 +104,9 @@ func _overlay_3d() -> void:
 
 	# first-person blaster, held low-right
 	var gun := BLASTER.instantiate() as Node3D
-	gun.scale = Vector3(0.55, 0.55, 0.55)
-	gun.position = Vector3(0.30, -0.26, -0.55)
-	gun.rotation_degrees = Vector3(-4, 190, 0)
+	gun.scale = Vector3(0.45, 0.45, 0.45)
+	gun.position = Vector3(0.28, -0.26, -0.60)
+	gun.rotation_degrees = Vector3(-94, 0, 0)
 	_cam.add_child(gun)
 
 	for p in [Vector3(-0.9, 1.1, -2.6), Vector3(0.9, 1.35, -3.2), Vector3(0.1, 0.95, -4.1)]:

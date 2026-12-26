@@ -15,7 +15,7 @@ const EYE := 1.62
 const DRONE_HP := 300.0
 const HIT_DAMAGE := 100.0
 
-const BLASTER_MODEL := preload("res://assets/models/blaster.glb")
+const BLASTER_MODEL := preload("res://assets/models/emitter.glb")
 const DRONE_MODEL := preload("res://assets/models/drone.glb")
 
 const SFX_FIRE := preload("res://assets/sfx/laser.wav")
@@ -203,11 +203,12 @@ func _build_player() -> void:
 func _build_blaster() -> void:
 	# First-person blaster: own model, built in Blender, held right of centre.
 	var rig := Node3D.new()
-	rig.position = Vector3(0.25, -0.235, -0.52)
-	rig.scale = Vector3(0.70, 0.70, 0.70)
+	rig.position = Vector3(0.24, -0.26, -0.60)
+	rig.scale = Vector3(0.55, 0.55, 0.55)
 	cam.add_child(rig)
 
 	var model: Node3D = BLASTER_MODEL.instantiate()
+	model.rotation_degrees = Vector3(-90, 0, 0)
 	rig.add_child(model)
 
 	var muzzle := MeshInstance3D.new()
