@@ -34,6 +34,7 @@ func _ready() -> void:
 	_overlay_3d()
 	_hud()
 	_shot_arg()
+	_selftest_arg()
 
 # ------------------------------------------------------------------ camera feed
 func _camera_feed() -> void:
@@ -113,6 +114,13 @@ func _overlay_3d() -> void:
 		d.scale = Vector3(1.15, 1.15, 1.15)
 		d.position = p
 		_world.add_child(d)
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var sphere := SphereShape3D.new()
+		sphere.radius = 0.38
+		shape.shape = sphere
+		body.add_child(shape)
+		d.add_child(body)
 		_drones.append(d)
 		_shadow_ring(_world, p)
 
@@ -327,6 +335,13 @@ func _fire() -> void:
 	var drone := hit.get("collider") as Node3D
 	if drone == null:
 		return
+	# the ray hits the drone's collision body, so walk up to the drone itself
+	var guard := 0
+	while drone != null and not _drones.has(drone) and guard < 6:
+		drone = drone.get_parent() as Node3D
+		guard += 1
+	if drone == null:
+		return
 	_burst(drone.global_position)
 	_hp[drone] = int(_hp.get(drone, 100)) - 100
 	if int(_hp[drone]) <= 0:
@@ -342,8 +357,8 @@ func _raycast() -> Dictionary:
 		return {}
 	var from := _cam.global_transform.origin
 	var to := from + (-_cam.global_transform.basis.z) * 40.0
-	return _world.world_3d.direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(from, to))
+	var space := _cam.get_world_3d().direct_space_state
+	return space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
 
 func _burst(pos: Vector3) -> void:
 	var p := CPUParticles3D.new()
@@ -390,3 +405,23 @@ func _tag() -> void:
 			_score_label.text = str(_score)
 		_burst(best.global_position)
 		_play("res://assets/sfx/hit.wav")
+
+
+func _selftest_arg() -> void:
+	if not OS.get_cmdline_user_args().has("--selftest"):
+		return
+	await get_tree().create_timer(0.5).timeout
+	var target: Node3D = _drones[0]
+	var dir := (target.global_position - _cam.global_position).normalized()
+	_yaw = atan2(-dir.x, -dir.z)
+	_pitch = asin(clamp(dir.y, -1.0, 1.0))
+	_cam.rotation = Vector3(_pitch, _yaw, 0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("SELFTEST aim target=%s cam=%s yaw=%.3f pitch=%.3f" % [target.global_position, _cam.global_position, _yaw, _pitch])
+	var before := _drones.size()
+	var ammo_before := _ammo
+	_fire()
+	await get_tree().process_frame
+	print("SELFTEST drones_before=%d drones_after=%d ammo_before=%d ammo_after=%d score=%d" % [before, _drones.size(), ammo_before, _ammo, _score])
+	get_tree().quit()
