@@ -105,7 +105,7 @@ func _overlay_3d() -> void:
 	var spots := [Vector3(-0.9, 1.1, -2.6), Vector3(0.9, 1.35, -3.2), Vector3(0.1, 0.95, -4.1)]
 	for p in spots:
 		var d := DRONE.instantiate() as Node3D
-		d.scale = Vector3(0.42, 0.42, 0.42)
+		d.scale = Vector3(1.15, 1.15, 1.15)
 		d.position = p
 		_world.add_child(d)
 		_drones.append(d)
@@ -119,17 +119,32 @@ func _overlay_3d() -> void:
 	add_child(view)
 
 func _shadow_ring(parent: Node, p: Vector3) -> void:
+	# soft ground ring under each drone so it reads as standing in the room
 	var mi := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(1.5, 1.5)
-	mi.mesh = plane
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.34
+	torus.outer_radius = 0.42
+	torus.rings = 28
+	torus.ring_segments = 8
+	mi.mesh = torus
 	mi.position = Vector3(p.x, p.y - 0.62, p.z)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0, 0, 0, 0.28)
+	mat.albedo_color = Color(0.18, 0.89, 0.72, 0.30)
 	mi.material_override = mat
 	parent.add_child(mi)
+	var pool := MeshInstance3D.new()
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(0.8, 0.8)
+	pool.mesh = disc
+	pool.position = Vector3(p.x, p.y - 0.635, p.z)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(0, 0, 0, 0.16)
+	pool.material_override = pm
+	parent.add_child(pool)
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -196,11 +211,16 @@ func _hud() -> void:
 	badge.size = Vector2(76, 76)
 	badge.add_theme_stylebox_override("panel", LKUI.box(C_DIM, 38, Color(1, 1, 1, 0.12), 1))
 	layer.add_child(badge)
-	var ic := Label.new()
-	ic.text = "*"
-	ic.position = Vector2(28, 22)
-	ic.add_theme_font_size_override("font_size", 26)
-	badge.add_child(ic)
+	var ring := Panel.new()
+	ring.position = Vector2(22, 22)
+	ring.size = Vector2(32, 32)
+	ring.add_theme_stylebox_override("panel", LKUI.box(Color(0, 0, 0, 0), 16, C_MINT, 3))
+	badge.add_child(ring)
+	var core := Panel.new()
+	core.position = Vector2(32, 32)
+	core.size = Vector2(12, 12)
+	core.add_theme_stylebox_override("panel", LKUI.box(C_MINT, 6))
+	badge.add_child(core)
 	var cnt := Panel.new()
 	cnt.position = Vector2(48, 4)
 	cnt.size = Vector2(24, 24)
