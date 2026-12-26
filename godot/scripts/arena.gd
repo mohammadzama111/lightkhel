@@ -2,11 +2,13 @@ extends Node3D
 ## LightKhel arena: first-person blaster, SOLO drone waves, HUD.
 ## Everything is built in code so the whole slice lives in one reviewable file.
 
-const C_MINT := Color("#2fe3b6")
-const C_GOLD := Color("#f0b429")
-const C_TEXT := Color("#e8eefb")
-const C_MUTED := Color("#93a4c2")
-const C_DANGER := Color("#ff5c5c")
+# Light theme: the arena is a bright indoor room, and the HUD text is dark so it
+# stays readable against it.
+const C_MINT := Color("#0fa88a")
+const C_GOLD := Color("#b0730a")
+const C_TEXT := Color("#0f1720")
+const C_MUTED := Color("#5c6b7a")
+const C_DANGER := Color("#d93a3a")
 
 const ROOM := 16.0
 const EYE := 1.62
@@ -61,23 +63,23 @@ func _build_room() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#070a14")
+	e.background_color = Color("#e6eef3")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#2a3b5c")
-	e.ambient_light_energy = 1.25
+	e.ambient_light_color = Color("#e2ecf3")
+	e.ambient_light_energy = 1.9
 	e.glow_enabled = true
 	e.glow_intensity = 0.8
 	e.glow_bloom = 0.15
 	e.fog_enabled = true
-	e.fog_light_color = Color("#0b1a2e")
-	e.fog_density = 0.018
+	e.fog_light_color = Color("#e6eef3")
+	e.fog_density = 0.010
 	env.environment = e
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 1.05
+	sun.light_energy = 1.5
 	sun.rotation_degrees = Vector3(-58, -40, 0)
-	sun.light_color = Color("#c9dcff")
+	sun.light_color = Color("#ffffff")
 	add_child(sun)
 
 	# corner fills so the room reads as a room and not a black box; the mood stays dark
@@ -95,7 +97,7 @@ func _build_room() -> void:
 	var floor := MeshInstance3D.new()
 	floor.mesh = floor_mesh
 	var fm := StandardMaterial3D.new()
-	fm.albedo_color = Color("#0d1526")
+	fm.albedo_color = Color("#c8d6df")
 	fm.metallic = 0.1
 	fm.roughness = 0.85
 	floor.material_override = fm
@@ -223,17 +225,14 @@ func _build_hud() -> void:
 	hit_marker.size = Vector2(28, 28)
 	root.add_child(hit_marker)
 
-	var fire := Button.new()
-	fire.text = "FIRE"
-	fire.position = Vector2(1120, 600)
-	fire.custom_minimum_size = Vector2(130, 90)
-	fire.add_theme_font_size_override("font_size", 18)
-	var fs := StyleBoxFlat.new()
-	fs.bg_color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.18)
-	fs.set_corner_radius_all(45)
-	fs.border_color = C_MINT
-	fs.set_border_width_all(2)
-	fire.add_theme_stylebox_override("normal", fs)
+	# FIRE is the biggest, loudest button on screen, as in the reference HUD
+	var fire := LKUI.button("FIRE", C_MINT, true)
+	fire.position = Vector2(1108, 592)
+	fire.custom_minimum_size = Vector2(140, 100)
+	fire.add_theme_font_size_override("font_size", 20)
+	fire.add_theme_stylebox_override("normal", LKUI.box(C_MINT, 50, C_MINT, 2))
+	fire.add_theme_stylebox_override("hover", LKUI.box(C_MINT.darkened(0.12), 50, C_MINT.lightened(0.2), 3))
+	fire.add_theme_stylebox_override("pressed", LKUI.box(C_MINT.darkened(0.25), 50, C_MINT.lightened(0.2), 3))
 	fire.button_down.connect(_fire)
 
 	sfx_fire = _sfx_player(SFX_FIRE, -4.0)
@@ -259,7 +258,7 @@ func _start_wave() -> void:
 func _spawn_drone(i: int) -> void:
 	var d := Node3D.new()
 	var model: Node3D = DRONE_MODEL.instantiate()
-	model.scale = Vector3(1.45, 1.45, 1.45)
+	model.scale = Vector3(1.15, 1.15, 1.15)
 	d.add_child(model)
 	_soften_metal(model)
 	# a small light so the drone reads at distance in the dark room
@@ -271,7 +270,7 @@ func _spawn_drone(i: int) -> void:
 	d.add_child(glow)
 	# spawn on a ring around the PLAYER, never next to them
 	var ang := float(i) / float(max(1, wave_pending)) * TAU + randf() * 0.5
-	var dist := 9.0 + float(i % 3) * 2.0
+	var dist := 8.5 + float(i % 3) * 1.8
 	var origin := cam.global_position if cam != null else Vector3.ZERO
 	d.position = Vector3(origin.x + cos(ang) * dist, 1.5 + 0.3 * float(i % 2), origin.z + sin(ang) * dist)
 	d.position.x = clamp(d.position.x, -ROOM + 2.0, ROOM - 2.0)
@@ -455,17 +454,17 @@ func _flash_hit() -> void:
 func _death_fx(at: Vector3) -> void:
 	# short CPU particle burst: works on gl_compatibility and on weak phones
 	var p := CPUParticles3D.new()
-	p.amount = 26
+	p.amount = 34
 	p.lifetime = 0.55
 	p.one_shot = true
 	p.explosiveness = 0.95
 	p.direction = Vector3.UP
 	p.spread = 180.0
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 5.5
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 6.5
 	p.gravity = Vector3(0, -7.0, 0)
-	p.scale_amount_min = 0.28
-	p.scale_amount_max = 0.62
+	p.scale_amount_min = 0.10
+	p.scale_amount_max = 0.26
 	var pm := SphereMesh.new()
 	pm.radius = 0.5
 	pm.height = 1.0

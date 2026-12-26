@@ -1,16 +1,16 @@
 extends Control
-## LightKhel native menu. Every colour and size comes from the design tokens below,
-## ported from the web prototype's theme/tokens.ts so both builds look the same.
+## LightKhel native menu, rebuilt to match the reference layout: navy-blue stage with
+## light streaks and a dusk city silhouette, a title band, and three tall illustrated
+## mode cards. All art here is drawn in code - no image from the other game is used.
 
-const C_BG := Color("#070a14")
-const C_SURFACE := Color("#0e1730")
-const C_SURFACE2 := Color("#0b1226")
-const C_LINE := Color("#22304d")
-const C_TEXT := Color("#e8eefb")
-const C_MUTED := Color("#93a4c2")
+const C_STAGE_TOP := Color("#0e2140")
+const C_STAGE_BOT := Color("#081428")
+const C_BAND := Color("#12294c")
+const C_CARD := Color("#0f1f3a")
+const C_TEXT := Color("#eaf1fb")
+const C_MUTED := Color("#9db0cc")
 const C_MINT := Color("#2fe3b6")
 const C_GOLD := Color("#f0b429")
-const C_DANGER := Color("#ff5c5c")
 const C_SOLO := Color("#ff8a3d")
 const C_FFA := Color("#ff4d8d")
 const C_TEAMS := Color("#8b5cf6")
@@ -18,11 +18,8 @@ const C_TEAMS := Color("#8b5cf6")
 var _tabs: Array = ["HOME", "BLASTERS", "STANDINGS", "STORE"]
 var _active_tab := 0
 var _tab_buttons: Array[Button] = []
-var _bg_cam: Camera3D
-var _bg_spin := 0.0
-var _bg_drones: Array[Node3D] = []
-
-const DRONE_MODEL := preload("res://assets/models/drone.glb")
+var _underlines: Array[Panel] = []
+var _cards: Array[Control] = []
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -32,356 +29,369 @@ func _ready() -> void:
 	_build()
 
 func _build() -> void:
-	_build_backdrop()
-
-	# dark scrim so text stays readable over the live 3D arena behind it
-	var scrim := ColorRect.new()
-	scrim.color = Color(C_BG.r, C_BG.g, C_BG.b, 0.50)
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(scrim)
-
-	# vignette at the edges, mint haze at the top
-	var top := ColorRect.new()
-	top.color = Color(C_MINT.r, C_MINT.g, C_MINT.b, 0.06)
-	top.size = Vector2(1280, 240)
-	add_child(top)
-
+	_stage()
+	var first_ui_child := get_child_count()
 	_build_topbar()
-	_build_hero()
-	_build_modes()
-	_build_footer()
+	_build_titleband()
+	_build_cards()
+	_build_bottombar()
+	_center_content(first_ui_child)
+	_stagger()
 	_apply_shot_arg()
 
-func _build_backdrop() -> void:
-	# A live arena turning slowly behind the menu, so the home screen reads as a game
-	# and not as a flat panel. Same palette as the arena scene.
-	var world := Node3D.new()
-	world.name = "Backdrop"
-	add_child(world)
-
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#05070f")
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("#25344f")
-	e.ambient_light_energy = 1.1
-	e.fog_enabled = true
-	e.fog_light_color = Color("#0a1226")
-	e.fog_density = 0.02
-	env.environment = e
-	world.add_child(env)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -38, 0)
-	sun.light_energy = 1.0
-	sun.light_color = Color("#bcd8ff")
-	world.add_child(sun)
-
-	var floor_mesh := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(40, 40)
-	floor_mesh.mesh = pm
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color("#0a1020")
-	fmat.roughness = 0.85
-	fmat.metallic = 0.1
-	floor_mesh.material_override = fmat
-	world.add_child(floor_mesh)
-
-	# emissive grid lines, same trick the arena uses
-	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = C_MINT
-	gmat.emission_enabled = true
-	gmat.emission = C_MINT
-	gmat.emission_energy_multiplier = 1.1
-	var line := BoxMesh.new()
-	line.size = Vector3(40, 0.012, 0.035)
-	for i in range(-10, 11):
-		for axis in 2:
-			var li := MeshInstance3D.new()
-			li.mesh = line
-			li.material_override = gmat
-			if axis == 0:
-				li.position = Vector3(0, 0.01, float(i) * 2.0)
-			else:
-				li.position = Vector3(float(i) * 2.0, 0.01, 0)
-				li.rotation_degrees = Vector3(0, 90, 0)
-			world.add_child(li)
-
-	# crates for depth
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color("#111b2e")
-	cmat.roughness = 0.7
-	for spot in [Vector3(-4.5, 0.6, -3.0), Vector3(3.8, 0.9, -4.2), Vector3(1.2, 0.5, -6.0), Vector3(-2.2, 0.7, -5.4)]:
-		var box := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.2, 1.2, 1.2)
-		box.mesh = bm
-		box.material_override = cmat
-		box.position = spot
-		box.rotation_degrees = Vector3(0, float(randi() % 40), 0)
-		world.add_child(box)
-
-	# three drones drifting in a slow circle
-	for i in 3:
-		var d: Node3D = DRONE_MODEL.instantiate()
-		d.scale = Vector3(1.15, 1.15, 1.15)
-		world.add_child(d)
-		var glow := OmniLight3D.new()
-		glow.light_color = Color("#ff4d8d")
-		glow.light_energy = 1.1
-		glow.omni_range = 3.0
-		d.add_child(glow)
-		d.position = _bg_spot(i)
-		_bg_drones.append(d)
-
-	_bg_cam = Camera3D.new()
-	_bg_cam.fov = 62.0
-	world.add_child(_bg_cam)
-	_bg_cam.position = Vector3(0, 2.4, 8.5)
-	_bg_cam.look_at(Vector3(0, 1.0, -6.0), Vector3.UP)
-
-func _process(delta: float) -> void:
-	if _bg_cam == null:
+func _center_content(from_index: int) -> void:
+	# The design canvas is 1280 wide; on a wider phone (e.g. 844x390 landscape) the
+	# stretch mode expands the canvas, so keep the UI block centred instead of
+	# leaving all the extra room on the right.
+	var vw := get_viewport_rect().size.x
+	var dx := maxf(0.0, (vw - 1280.0) * 0.5)
+	if dx <= 0.0:
 		return
-	_bg_spin += delta
-	var r := 9.0
-	var ang := _bg_spin * 0.06
-	_bg_cam.position = Vector3(sin(ang) * r, 2.4 + 0.2 * sin(_bg_spin * 0.4), cos(ang) * r)
-	_bg_cam.look_at(Vector3(0, 1.0, -6.0), Vector3.UP)
-	for i in _bg_drones.size():
-		var d := _bg_drones[i]
-		var base := _bg_spot(i)
-		d.position = base + Vector3(0, 0.18 * sin(_bg_spin * 0.9 + float(i)), 0)
-		d.rotation.y = _bg_spin * 0.5 + float(i)
+	for i in range(from_index, get_child_count()):
+		var c := get_child(i)
+		if c is Control:
+			(c as Control).position.x += dx
 
-func _bg_spot(i: int) -> Vector3:
-	# two drones in the side margins, one further back over the floor
-	match i:
-		0: return Vector3(-7.0, 2.5, 0.5)
-		1: return Vector3(7.0, 2.5, 0.5)
-		_: return Vector3(0.0, 3.4, -9.0)
+# ---------------------------------------------------------------- background
+
+func _stage() -> void:
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = C_STAGE_BOT
+	add_child(bg)
+
+	var grad := TextureRect.new()
+	grad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, C_STAGE_TOP)
+	g.set_color(1, C_STAGE_BOT)
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0.35, 1)
+	grad.texture = gt
+	grad.stretch_mode = TextureRect.STRETCH_SCALE
+	add_child(grad)
+
+	# diagonal light streaks
+	for i in 7:
+		var s := ColorRect.new()
+		s.color = Color(0.55, 0.75, 1.0, 0.045)
+		s.size = Vector2(1600, 26 + i * 7)
+		s.position = Vector2(-160 + i * 150, -60 + i * 96)
+		s.rotation = deg_to_rad(-18)
+		s.pivot_offset = s.size * 0.5
+		add_child(s)
+
+	# dusk city silhouette along the bottom
+	var city := Node2D.new()
+	add_child(city)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var x := -20.0
+	while x < 1300.0:
+		var w := rng.randf_range(26.0, 62.0)
+		var h := rng.randf_range(60.0, 190.0)
+		var b := Polygon2D.new()
+		b.color = Color(0.03, 0.07, 0.14, 0.92)
+		b.polygon = PackedVector2Array([
+			Vector2(x, 720), Vector2(x, 720 - h), Vector2(x + w, 720 - h), Vector2(x + w, 720)
+		])
+		city.add_child(b)
+		# a few lit windows
+		for wy in range(3):
+			if rng.randf() < 0.6:
+				var win := ColorRect.new()
+				win.color = Color(1.0, 0.85, 0.55, 0.10)
+				win.size = Vector2(4, 6)
+				win.position = Vector2(x + 8 + rng.randf() * (w - 16), 720 - h + 14 + wy * 22)
+				city.add_child(win)
+		x += w + rng.randf_range(4.0, 14.0)
+
+# ---------------------------------------------------------------- top bar
 
 func _build_topbar() -> void:
 	var bar := Panel.new()
-	bar.position = Vector2(0, 0)
-	bar.size = Vector2(1280, 72)
-	bar.add_theme_stylebox_override("panel", _glass(C_SURFACE2, 0, C_LINE))
+	bar.size = Vector2(1280, 62)
+	bar.add_theme_stylebox_override("panel", _flat(Color(0.04, 0.09, 0.18, 0.85), 0))
 	add_child(bar)
 
-	var logo := Label.new()
-	logo.text = "LIGHTKHEL"
-	logo.position = Vector2(28, 18)
-	logo.add_theme_font_size_override("font_size", 26)
-	logo.add_theme_color_override("font_color", C_TEXT)
-	logo.pivot_offset = Vector2(0, 18)
-	logo.modulate.a = 0.0
-	logo.scale = Vector2(0.86, 0.86)
-	var intro := create_tween()
-	intro.set_parallel(true)
-	intro.tween_property(logo, "modulate:a", 1.0, 0.35)
-	intro.tween_property(logo, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	bar.add_child(logo)
-
-	var ldot := Panel.new()
-	ldot.position = Vector2(196, 22)
-	ldot.size = Vector2(26, 26)
-	ldot.add_theme_stylebox_override("panel", _box(C_MINT, 13))
-	bar.add_child(ldot)
+	# hexagon emblem
+	var hex := Polygon2D.new()
+	var pts := PackedVector2Array()
+	for i in 6:
+		var a := deg_to_rad(60.0 * i - 30.0)
+		pts.append(Vector2(28 + cos(a) * 17, 31 + sin(a) * 17))
+	hex.polygon = pts
+	hex.color = C_MINT
+	bar.add_child(hex)
+	var hex_in := Polygon2D.new()
+	var pts2 := PackedVector2Array()
+	for i in 6:
+		var a := deg_to_rad(60.0 * i - 30.0)
+		pts2.append(Vector2(28 + cos(a) * 11, 31 + sin(a) * 11))
+	hex_in.polygon = pts2
+	hex_in.color = Color(0.04, 0.09, 0.18, 1.0)
+	bar.add_child(hex_in)
+	var lk := Label.new()
+	lk.text = "L"
+	lk.position = Vector2(20, 20)
+	lk.add_theme_font_size_override("font_size", 15)
+	lk.add_theme_color_override("font_color", C_MINT)
+	bar.add_child(lk)
 
 	var tabs := HBoxContainer.new()
-	tabs.position = Vector2(250, 20)
-	tabs.add_theme_constant_override("separation", 6)
+	tabs.position = Vector2(300, 8)
+	tabs.add_theme_constant_override("separation", 26)
 	bar.add_child(tabs)
 	for i in _tabs.size():
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(112, 46)
+		tabs.add_child(holder)
 		var b := Button.new()
-		b.text = _tabs[i]
+		b.text = String(_tabs[i])
 		b.flat = true
-		b.custom_minimum_size = Vector2(132, 34)
-		b.add_theme_font_size_override("font_size", 14)
-		b.add_theme_color_override("font_color", C_TEXT if i == _active_tab else C_MUTED)
+		b.position = Vector2(0, 6)
+		b.custom_minimum_size = Vector2(112, 30)
+		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_color_override("font_color", C_TEXT if i == 0 else C_MUTED)
 		b.add_theme_color_override("font_hover_color", C_TEXT)
-		if i == _active_tab:
-			b.add_theme_stylebox_override("normal", _box(C_MINT.darkened(0.72), 8))
 		b.pressed.connect(_on_tab.bind(i))
-		tabs.add_child(b)
+		holder.add_child(b)
+		var ul := Panel.new()
+		ul.position = Vector2(32, 40)
+		ul.size = Vector2(48, 3)
+		ul.add_theme_stylebox_override("panel", _flat(C_MINT, 2))
+		ul.visible = i == 0
+		holder.add_child(ul)
 		_tab_buttons.append(b)
+		_underlines.append(ul)
 
 	var coin := Panel.new()
-	coin.position = Vector2(1024, 18)
-	coin.size = Vector2(148, 36)
-	coin.add_theme_stylebox_override("panel", _box(C_SURFACE, 18, C_LINE, 1))
+	coin.position = Vector2(980, 14)
+	coin.size = Vector2(132, 34)
+	coin.add_theme_stylebox_override("panel", _flat(Color(0.07, 0.14, 0.26, 0.95), 17, Color(0.25, 0.42, 0.66, 0.6), 1))
 	bar.add_child(coin)
-	var coin_lbl := Label.new()
-	coin_lbl.text = "L  1,250"
-	coin_lbl.position = Vector2(16, 8)
-	coin_lbl.add_theme_font_size_override("font_size", 15)
-	coin_lbl.add_theme_color_override("font_color", C_GOLD)
-	coin.add_child(coin_lbl)
+	var orb := Panel.new()
+	orb.position = Vector2(8, 7)
+	orb.size = Vector2(20, 20)
+	orb.add_theme_stylebox_override("panel", _flat(Color(0.28, 0.62, 0.95, 1.0), 10))
+	coin.add_child(orb)
+	var cl := Label.new()
+	cl.text = "1,250"
+	cl.position = Vector2(34, 7)
+	cl.add_theme_font_size_override("font_size", 14)
+	cl.add_theme_color_override("font_color", C_TEXT)
+	coin.add_child(cl)
+	var plus := LKUI.square("+", C_MINT, 22)
+	plus.position = Vector2(100, 6)
+	coin.add_child(plus)
 
-	var gear := Button.new()
-	gear.text = "SETTINGS"
-	gear.flat = true
-	gear.position = Vector2(1186, 18)
-	gear.custom_minimum_size = Vector2(78, 36)
-	gear.add_theme_font_size_override("font_size", 12)
-	gear.add_theme_color_override("font_color", C_MUTED)
+	var gear := LKUI.square("G", C_MINT, 38)
+	gear.position = Vector2(1122, 12)
 	bar.add_child(gear)
 
-func _build_hero() -> void:
-	var t := Label.new()
-	t.text = "LASER TAG"
-	t.position = Vector2(0, 104)
-	t.size = Vector2(1280, 44)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_font_size_override("font_size", 34)
-	t.add_theme_color_override("font_color", C_TEXT)
-	add_child(t)
+# ---------------------------------------------------------------- title band
+
+func _build_titleband() -> void:
+	var band := Panel.new()
+	band.position = Vector2(40, 84)
+	band.size = Vector2(1200, 132)
+	band.add_theme_stylebox_override("panel", _band_style())
+	add_child(band)
+
+	var back := LKUI.square("<", C_MINT, 46)
+	back.position = Vector2(16, 40)
+	band.add_child(back)
+
+	var title := Label.new()
+	title.text = "LASER TAG"
+	title.position = Vector2(84, 24)
+	title.add_theme_font_override("font", LKUI.DISPLAY)
+	title.add_theme_font_size_override("font_size", 60)
+	title.add_theme_color_override("font_color", C_TEXT)
+	band.add_child(title)
+
+	var rule := Panel.new()
+	rule.position = Vector2(88, 96)
+	rule.size = Vector2(76, 4)
+	rule.add_theme_stylebox_override("panel", _flat(C_MINT, 2))
+	band.add_child(rule)
 
 	var sub := Label.new()
-	sub.text = "Aapka kamra, aapka arena."
-	sub.position = Vector2(0, 150)
-	sub.size = Vector2(1280, 24)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 15)
+	sub.text = "SOLO  •  FREE FOR ALL  •  TEAMS        Aapka kamra, aapka arena"
+	sub.position = Vector2(180, 88)
+	sub.add_theme_font_size_override("font_size", 14)
 	sub.add_theme_color_override("font_color", C_MUTED)
-	add_child(sub)
+	band.add_child(sub)
 
-func _build_modes() -> void:
+# ---------------------------------------------------------------- mode cards
+
+func _build_cards() -> void:
 	var row := HBoxContainer.new()
-	row.position = Vector2(140, 206)
-	row.size = Vector2(1000, 340)
-	row.add_theme_constant_override("separation", 24)
+	row.position = Vector2(92, 236)
+	row.size = Vector2(1096, 400)
+	row.add_theme_constant_override("separation", 30)
 	add_child(row)
 	var modes := [
-		{"name": "SOLO", "sub": "Drone waves", "tag": "WAVE 1-20", "accent": C_SOLO},
-		{"name": "FREE FOR ALL", "sub": "Up to 4 players", "tag": "ROOM CODE", "accent": C_FFA},
-		{"name": "TEAMS", "sub": "Up to 6, 2 squads", "tag": "SQUAD", "accent": C_TEAMS},
+		{"name": "SOLO", "sub": "Drone waves", "accent": C_SOLO, "scene": "sunset"},
+		{"name": "FREE FOR ALL", "sub": "Up to 4 players", "accent": C_FFA, "scene": "dusk"},
+		{"name": "TEAMS", "sub": "Up to 6, two squads", "accent": C_TEAMS, "scene": "night"},
 	]
-	for m in modes:
-		row.add_child(_mode_card(m))
+	for i in modes.size():
+		row.add_child(_card(modes[i], i))
 
-func _mode_card(m: Dictionary) -> Control:
+func _card(m: Dictionary, index: int) -> Control:
+	var a: Color = m["accent"]
 	var card := Panel.new()
-	card.custom_minimum_size = Vector2(317, 340)
-	card.add_theme_stylebox_override("panel", _glass(C_SURFACE, 18, C_LINE))
+	card.custom_minimum_size = Vector2(345, 400)
+	card.add_theme_stylebox_override("panel", _flat(C_CARD, 16, Color(0.22, 0.38, 0.60, 0.55), 1))
+	card.pivot_offset = Vector2(172, 200)
+	card.rotation = deg_to_rad(-1.6 + 1.6 * float(index))
 
 	var art := Panel.new()
-	art.position = Vector2(14, 14)
-	art.size = Vector2(289, 196)
-	var a: Color = m["accent"]
-	art.add_theme_stylebox_override("panel", _box(a.darkened(0.62), 14, a.darkened(0.25), 1))
+	art.position = Vector2(12, 12)
+	art.size = Vector2(321, 288)
+	art.clip_contents = true
+	art.add_theme_stylebox_override("panel", _flat(a.darkened(0.55), 12))
 	card.add_child(art)
 
-	var tag := Label.new()
-	tag.text = String(m["tag"])
-	tag.position = Vector2(18, 16)
-	tag.add_theme_font_size_override("font_size", 11)
-	tag.add_theme_color_override("font_color", a.lightened(0.35))
-	art.add_child(tag)
+	# sky gradient, own palette per mode
+	var sky := TextureRect.new()
+	sky.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	match String(m["scene"]):
+		"sunset":
+			g.set_color(0, Color("#ffb347")); g.set_color(1, Color("#7a2d18"))
+		"dusk":
+			g.set_color(0, Color("#ff6fa5")); g.set_color(1, Color("#3a1140"))
+		_:
+			g.set_color(0, Color("#5b7cff")); g.set_color(1, Color("#150c33"))
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	sky.texture = gt
+	sky.stretch_mode = TextureRect.STRETCH_SCALE
+	art.add_child(sky)
+	var stage := _card_stage(String(m["scene"]))
+	var view := SubViewportContainer.new()
+	view.position = Vector2.ZERO
+	view.size = Vector2(321, 288)
+	view.stretch = true
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view.add_child(stage)
+	art.add_child(view)
 
-	var ring := Panel.new()
-	ring.position = Vector2(196, 44)
-	ring.size = Vector2(74, 74)
-	var rs := StyleBoxFlat.new()
-	rs.bg_color = Color(a.r, a.g, a.b, 0.16)
-	rs.set_corner_radius_all(37)
-	rs.border_color = Color(a.r, a.g, a.b, 0.75)
-	rs.set_border_width_all(3)
-	ring.add_theme_stylebox_override("panel", rs)
-	art.add_child(ring)
-
-	var dot := Panel.new()
-	dot.position = Vector2(223, 71)
-	dot.size = Vector2(20, 20)
-	var ds := StyleBoxFlat.new()
-	ds.bg_color = Color(a.r, a.g, a.b, 0.95)
-	ds.set_corner_radius_all(10)
-	dot.add_theme_stylebox_override("panel", ds)
-	art.add_child(dot)
+	# mode mark in the scene
+	var mark := Label.new()
+	mark.text = String(m["name"]).substr(0, 1)
+	mark.position = Vector2(16, 14)
+	mark.add_theme_font_size_override("font_size", 26)
+	mark.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	art.add_child(mark)
 
 	var name_lbl := Label.new()
 	name_lbl.text = String(m["name"])
-	name_lbl.position = Vector2(14, 222)
-	name_lbl.add_theme_font_size_override("font_size", 22)
+	name_lbl.position = Vector2(16, 314)
+	name_lbl.add_theme_font_size_override("font_size", 26)
 	name_lbl.add_theme_color_override("font_color", C_TEXT)
 	card.add_child(name_lbl)
 
 	var sub := Label.new()
 	sub.text = String(m["sub"])
-	sub.position = Vector2(14, 254)
+	sub.position = Vector2(16, 348)
 	sub.add_theme_font_size_override("font_size", 13)
 	sub.add_theme_color_override("font_color", C_MUTED)
 	card.add_child(sub)
 
-	var play := Button.new()
-	play.text = "PLAY"
-	play.position = Vector2(14, 288)
-	play.custom_minimum_size = Vector2(289, 40)
-	play.add_theme_font_size_override("font_size", 15)
-	play.add_theme_stylebox_override("normal", _box(a.darkened(0.35), 12))
-	play.add_theme_stylebox_override("hover", _box(a.darkened(0.2), 12))
-	play.pivot_offset = Vector2(144, 20)
-	play.button_down.connect(func() -> void:
-		play.create_tween().tween_property(play, "scale", Vector2(0.97, 0.94), 0.06)
+	var bar := Panel.new()
+	bar.position = Vector2(16, 376)
+	bar.size = Vector2(313, 5)
+	bar.add_theme_stylebox_override("panel", _flat(a, 3))
+	card.add_child(bar)
+
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_entered.connect(func() -> void:
+		var tw := card.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(card, "position:y", -8.0, 0.14)
+		tw.tween_property(card, "scale", Vector2(1.02, 1.02), 0.14)
 	)
-	play.button_up.connect(func() -> void:
-		play.create_tween().tween_property(play, "scale", Vector2.ONE, 0.10)
+	card.mouse_exited.connect(func() -> void:
+		var tw := card.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(card, "position:y", 0.0, 0.14)
+		tw.tween_property(card, "scale", Vector2.ONE, 0.14)
 	)
-	play.mouse_entered.connect(func() -> void:
-		play.create_tween().tween_property(play, "modulate", Color(1.12, 1.12, 1.12), 0.08)
+	card.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			var tw := card.create_tween()
+			tw.tween_property(card, "scale", Vector2(0.97, 0.97), 0.06)
+			tw.tween_property(card, "scale", Vector2.ONE, 0.10)
+			if String(m["name"]) == "SOLO":
+				await get_tree().create_timer(0.12).timeout
+				get_tree().change_scene_to_file("res://scenes/arena.tscn")
 	)
-	play.mouse_exited.connect(func() -> void:
-		play.create_tween().tween_property(play, "modulate", Color.WHITE, 0.08)
-	)
-	play.pressed.connect(func() -> void:
-		if String(m["name"]) == "SOLO":
-			get_tree().change_scene_to_file("res://scenes/arena.tscn")
-	)
-	card.add_child(play)
+	_cards.append(card)
 	return card
 
-func _build_footer() -> void:
-	var f := Label.new()
-	f.text = "Offline  •  armv7 + arm64  •  no ARCore needed"
-	f.position = Vector2(0, 660)
-	f.size = Vector2(1280, 22)
-	f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	f.add_theme_font_size_override("font_size", 12)
-	f.add_theme_color_override("font_color", C_MUTED)
-	add_child(f)
+func _build_bottombar() -> void:
+	var strip := Panel.new()
+	strip.position = Vector2(0, 668)
+	strip.size = Vector2(1280, 52)
+	strip.add_theme_stylebox_override("panel", _flat(Color(0.04, 0.09, 0.18, 0.88), 0))
+	add_child(strip)
+	var x := 92.0
+	for label in ["PROFILE", "MISSIONS", "SETTINGS"]:
+		var b := LKUI.pill(String(label), C_MINT)
+		b.position = Vector2(x, 10)
+		b.custom_minimum_size = Vector2(118, 32)
+		b.add_theme_font_size_override("font_size", 12)
+		strip.add_child(b)
+		x += 130.0
+	var note := Label.new()
+	note.text = "Offline  •  armv7 + arm64  •  no ARCore"
+	note.position = Vector2(930, 16)
+	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_color_override("font_color", C_MUTED)
+	strip.add_child(note)
+
+func _stagger() -> void:
+	for i in _cards.size():
+		var c := _cards[i]
+		var start_y := c.position.y
+		c.modulate.a = 0.0
+		c.position.y = start_y + 26.0
+		var tw := c.create_tween()
+		tw.set_parallel(true)
+		tw.tween_interval(0.06 * float(i))
+		tw.tween_property(c, "modulate:a", 1.0, 0.22)
+		tw.tween_property(c, "position:y", start_y, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# ---------------------------------------------------------------- helpers
 
 func _on_tab(i: int) -> void:
 	_active_tab = i
 	for k in _tab_buttons.size():
-		var b := _tab_buttons[k]
-		b.add_theme_color_override("font_color", C_TEXT if k == i else C_MUTED)
-		if k == i:
-			b.add_theme_stylebox_override("normal", _box(C_MINT.darkened(0.72), 8))
-		else:
-			b.remove_theme_stylebox_override("normal")
+		_tab_buttons[k].add_theme_color_override("font_color", C_TEXT if k == i else C_MUTED)
+		_underlines[k].visible = k == i
 
-func _glass(col: Color, radius: int, border: Color) -> StyleBoxFlat:
-	# translucent panel with a hairline edge and a soft drop shadow: the "glass" the
-	# reference menu uses over its 3D background.
+func _band_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(col.r, col.g, col.b, 0.72)
-	s.set_corner_radius_all(radius)
-	s.border_color = Color(border.r, border.g, border.b, 0.9)
+	s.bg_color = C_BAND
+	s.set_corner_radius_all(18)
+	s.border_color = Color(0.28, 0.46, 0.72, 0.55)
 	s.set_border_width_all(1)
-	s.shadow_color = Color(0, 0, 0, 0.45)
-	s.shadow_size = 10
-	s.shadow_offset = Vector2(0, 6)
+	s.shadow_color = Color(0, 0, 0, 0.35)
+	s.shadow_size = 16
+	s.shadow_offset = Vector2(0, 8)
 	return s
 
-func _box(col: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
+func _flat(col: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col
-	s.corner_radius_top_left = radius
-	s.corner_radius_top_right = radius
-	s.corner_radius_bottom_left = radius
-	s.corner_radius_bottom_right = radius
+	s.set_corner_radius_all(radius)
 	if bw > 0:
 		s.border_color = border
 		s.set_border_width_all(bw)
@@ -391,10 +401,233 @@ func _apply_shot_arg() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot="):
 			var path: String = a.substr(7)
-			await get_tree().process_frame
+			await get_tree().create_timer(0.8).timeout
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(path)
 			print("SHOT ", path)
 			get_tree().quit()
+
+
+# ---------------------------------------------------------------- card 3D art
+# Each mode card is a live 3D stage rendered into its own SubViewport: our own
+# drone / blaster models over hill layers, so the art is ours and it moves.
+
+const DRONE_MODEL := preload("res://assets/models/drone.glb")
+const BLASTER_MODEL := preload("res://assets/models/blaster.glb")
+
+func _card_stage(kind: String) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(321, 288)
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.own_world_3d = true
+
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_CLEAR_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("#eaf3fb")
+	e.ambient_light_energy = 2.7
+	env.environment = e
+	vp.add_child(env)
+
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-28, 34, 0)
+	key.light_energy = 1.9
+	vp.add_child(key)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-8, 0, 0)
+	fill.light_energy = 1.1
+	vp.add_child(fill)
+
+	var cam := Camera3D.new()
+	cam.fov = 42
+	cam.position = Vector3(0, 0.35, 3.1)
+	cam.look_at(Vector3(0, 0.05, 0), Vector3.UP)
+	vp.add_child(cam)
+
+	match kind:
+		"sunset":
+			_sun(vp, Vector3(-0.62, 0.62, -0.9), 0.34, Color("#ffd58a"))
+			_ridge(vp, -0.55, -1.0, [0.30, 0.62, 0.40, 0.78, 0.52, 0.34, 0.66, 0.28], Color("#8a4a3a"))
+			_ridge(vp, -0.30, -1.2, [0.20, 0.40, 0.26, 0.50, 0.34, 0.22, 0.44, 0.18], Color("#5c2b26"))
+			_ridge(vp, 0.05, -1.4, [0.12, 0.24, 0.16, 0.30, 0.20, 0.13, 0.26, 0.10], Color("#2c1218"))
+			var d := _fit(DRONE_MODEL.instantiate(), 1.25, Vector3(0.05, -0.02, 0.45), Vector3(8, 26, -10))
+			vp.add_child(d)
+			_rim(vp, Vector3(-1.2, 0.6, 1.2), Color("#ffb066"), 3.0)
+		"dusk":
+			_ridge(vp, -0.5, -1.5, [0.26, 0.54, 0.34, 0.68, 0.44, 0.28, 0.58, 0.24], Color("#7a2b6a"))
+			_ridge(vp, -0.2, -1.7, [0.16, 0.34, 0.22, 0.44, 0.28, 0.18, 0.38, 0.14], Color("#40133f"))
+			var b1 := _fit(BLASTER_MODEL.instantiate(), 1.55, Vector3(-0.06, 0.08, 0.50), Vector3(2, 14, 38))
+			vp.add_child(b1)
+			var b2 := _fit(BLASTER_MODEL.instantiate(), 1.55, Vector3(0.06, 0.08, 0.44), Vector3(2, -14, -38))
+			vp.add_child(b2)
+			_rim(vp, Vector3(-1.3, 0.5, 1.0), Color("#ff5fa8"), 5.0)
+			_rim(vp, Vector3(1.3, 0.5, 1.0), Color("#7d5bff"), 4.0)
+		_:
+			_ridge(vp, -0.5, -1.5, [0.26, 0.56, 0.36, 0.70, 0.46, 0.30, 0.60, 0.26], Color("#3a2f7a"))
+			_ridge(vp, -0.2, -1.7, [0.16, 0.36, 0.24, 0.46, 0.30, 0.19, 0.40, 0.15], Color("#1b1444"))
+			_mask(vp, Vector3(-0.26, 0.06, 0.45), 1.0)
+			_mask(vp, Vector3(0.26, 0.06, 0.45), -1.0)
+			_bolt(vp, Vector3(0, 0.02, 0.70))
+			_rim(vp, Vector3(-1.3, 0.5, 1.0), Color("#6a5bff"), 3.2)
+			_rim(vp, Vector3(1.2, 0.4, 1.0), Color("#e06ad8"), 2.2)
+	return vp
+
+func _sun(parent: Node, pos: Vector3, radius: float, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = radius
+	sp.height = radius * 2.0
+	sp.radial_segments = 32
+	sp.rings = 16
+	mi.mesh = sp
+	mi.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 1.6
+	mi.material_override = mat
+	parent.add_child(mi)
+
+func _ridge(parent: Node, z: float, base: float, peaks: Array, col: Color) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := peaks.size()
+	for i in n - 1:
+		var x0 := -6.0 + 12.0 * float(i) / float(n - 1)
+		var x1 := -6.0 + 12.0 * float(i + 1) / float(n - 1)
+		var y0 := base + float(peaks[i])
+		var y1 := base + float(peaks[i + 1])
+		var a := Vector3(x0, y0, z)
+		var b := Vector3(x1, y1, z)
+		var c := Vector3(x1, base - 4.0, z)
+		var d := Vector3(x0, base - 4.0, z)
+		for v in [a, b, c, a, c, d]:
+			st.add_vertex(v)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = col
+	mi.material_override = mat
+	parent.add_child(mi)
+
+func _rim(parent: Node, pos: Vector3, col: Color, energy: float) -> void:
+	var l := OmniLight3D.new()
+	l.position = pos
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = 5.0
+	parent.add_child(l)
+
+func _fit(model: Node3D, target: float, pos: Vector3, rot_deg: Vector3) -> Node3D:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees = rot_deg
+	holder.add_child(model)
+	var box := _mesh_aabb(model)
+	var big: float = max(box.size.x, max(box.size.y, box.size.z))
+	var s: float = target / big if big > 0.0 else 1.0
+	model.scale = Vector3.ONE * s
+	model.position = -box.get_center() * s
+	return holder
+
+func _mesh_aabb(n: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var box: AABB = m.transform * m.get_aabb()
+		if first:
+			out = box
+			first = false
+		else:
+			out = out.merge(box)
+	return out
+
+func _mask(parent: Node, pos: Vector3, flip: float) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation_degrees = Vector3(0, 22 * flip, 0)
+	parent.add_child(g)
+	var shell := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.10
+	cone.bottom_radius = 0.30
+	cone.height = 0.70
+	cone.radial_segments = 5
+	shell.mesh = cone
+	shell.rotation_degrees = Vector3(90, 0, 0)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color("#6f5bd6") if flip > 0 else Color("#4d43ad")
+	sm.metallic = 0.2
+	sm.roughness = 0.45
+	sm.emission_enabled = true
+	sm.emission = Color("#3a2f8a")
+	sm.emission_energy_multiplier = 0.5
+	shell.material_override = sm
+	g.add_child(shell)
+	for sx in [-0.14, 0.14]:
+		var eye := MeshInstance3D.new()
+		var bx := BoxMesh.new()
+		bx.size = Vector3(0.17, 0.055, 0.05)
+		eye.mesh = bx
+		eye.position = Vector3(sx * flip, 0.04, 0.32)
+		eye.rotation_degrees = Vector3(0, 0, 14 * sx * 10.0 * flip)
+		var em := StandardMaterial3D.new()
+		em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		em.albedo_color = Color("#8cf9ec")
+		eye.material_override = em
+		g.add_child(eye)
+	# brow plate + jaw so the shape reads as a face, not a box
+	var brow := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.46, 0.10, 0.10)
+	brow.mesh = bm
+	brow.position = Vector3(0, 0.16, 0.26)
+	brow.rotation_degrees = Vector3(-16, 0, 0)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("#8b74f0") if flip > 0 else Color("#6a5cc8")
+	bmat.metallic = 0.35
+	bmat.roughness = 0.35
+	brow.material_override = bmat
+	g.add_child(brow)
+	var jaw := MeshInstance3D.new()
+	var jm := BoxMesh.new()
+	jm.size = Vector3(0.30, 0.16, 0.12)
+	jaw.mesh = jm
+	jaw.position = Vector3(0, -0.22, 0.24)
+	jaw.rotation_degrees = Vector3(12, 0, 0)
+	jaw.material_override = bmat
+	g.add_child(jaw)
+
+func _bolt(parent: Node, pos: Vector3) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := [
+		Vector2(-0.05, 0.34), Vector2(0.10, 0.04), Vector2(0.01, 0.02), Vector2(0.13, -0.30),
+		Vector2(-0.08, -0.02), Vector2(0.00, 0.00),
+	]
+	var idx := [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]
+	for i in idx:
+		var p: Vector2 = pts[i]
+		st.add_vertex(Vector3(p.x, p.y + 0.16, 0.0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.position = pos
+	mi.scale = Vector3(0.85, 1.0, 1.0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color("#c8fbff")
+	mi.material_override = mat
+	parent.add_child(mi)

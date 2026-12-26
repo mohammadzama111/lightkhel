@@ -1,0 +1,81 @@
+extends RefCounted
+class_name LKUI
+## One place for every button in LightKhel, so the menu, MOD LAB and the HUD all
+## use the same shapes, states and press feel as the reference UI.
+##
+## Rules baked in here:
+##   flat fill, 12-14px radius (pills use 999), no bevel
+##   normal = deep translucent surface, hover/press = accent fill + glow + 0.96 scale
+##   disabled = 50% opacity, no glow
+##   selected = mint underline/border
+##   every press plays the same short click
+
+const C_MINT := Color("#2fe3b6")
+const C_ORANGE := Color("#ff8a3d")
+const C_TEXT := Color("#eaf1fb")
+const C_MUTED := Color("#9db0cc")
+const C_SURFACE := Color(0.07, 0.14, 0.26, 0.95)
+const C_LINE := Color(0.25, 0.42, 0.66, 0.6)
+const CLICK := preload("res://assets/sfx/click.wav")
+
+static var DISPLAY := load("res://assets/fonts/BarlowCondensed-BoldItalic.ttf") as Font
+static var SEMI := load("res://assets/fonts/BarlowCondensed-SemiBoldItalic.ttf") as Font
+static var MEDIUM := load("res://assets/fonts/BarlowCondensed-Medium.ttf") as Font
+static var BODY := load("res://assets/fonts/Barlow-Regular.ttf") as Font
+
+static func box(col: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = col
+	s.set_corner_radius_all(radius)
+	if bw > 0:
+		s.border_color = border
+		s.set_border_width_all(bw)
+	return s
+
+static func button(text: String, accent: Color = C_MINT, big := false, icon := "") -> Button:
+	var b := Button.new()
+	b.text = (icon + "\n" + text) if icon != "" else text
+	b.custom_minimum_size = Vector2(96, 64) if big else Vector2(96, 48)
+	b.add_theme_font_override("font", MEDIUM)
+	b.add_theme_font_size_override("font_size", 16 if big else 14)
+	b.add_theme_color_override("font_color", C_TEXT)
+	b.add_theme_color_override("font_hover_color", C_TEXT)
+	b.add_theme_color_override("font_pressed_color", C_TEXT)
+	b.add_theme_color_override("font_disabled_color", Color(C_MUTED.r, C_MUTED.g, C_MUTED.b, 0.5))
+	b.add_theme_stylebox_override("normal", box(C_SURFACE, 13, C_LINE, 1))
+	b.add_theme_stylebox_override("hover", box(accent.darkened(0.55), 13, accent, 2))
+	b.add_theme_stylebox_override("pressed", box(accent.darkened(0.35), 13, accent, 2))
+	b.add_theme_stylebox_override("disabled", box(Color(C_SURFACE.r, C_SURFACE.g, C_SURFACE.b, 0.5), 13, Color(0, 0, 0, 0)))
+	b.pivot_offset = b.custom_minimum_size * 0.5
+	b.button_down.connect(func() -> void:
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2(0.96, 0.96), 0.05)
+	)
+	b.button_up.connect(func() -> void:
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.09)
+	)
+	b.pressed.connect(func() -> void: _click(b))
+	return b
+
+static func pill(text: String, accent: Color = C_MINT) -> Button:
+	var b := button(text, accent, false)
+	b.add_theme_stylebox_override("normal", box(C_SURFACE, 999, C_LINE, 1))
+	b.add_theme_stylebox_override("hover", box(accent.darkened(0.55), 999, accent, 2))
+	return b
+
+static func square(icon: String, accent: Color = C_MINT, size := 40) -> Button:
+	var b := button(icon, accent, false)
+	b.custom_minimum_size = Vector2(size, size)
+	b.add_theme_stylebox_override("normal", box(C_SURFACE, 10, C_LINE, 1))
+	b.add_theme_stylebox_override("hover", box(accent.darkened(0.55), 10, accent, 2))
+	b.pivot_offset = Vector2(size, size) * 0.5
+	return b
+
+static func _click(node: Node) -> void:
+	var p := AudioStreamPlayer.new()
+	p.stream = CLICK
+	p.volume_db = -10.0
+	node.get_tree().current_scene.add_child(p)
+	p.play()
+	p.finished.connect(func() -> void: p.queue_free())
