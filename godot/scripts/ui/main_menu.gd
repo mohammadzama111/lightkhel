@@ -478,9 +478,8 @@ func _card_stage(kind: String) -> SubViewport:
 
 	var cam := Camera3D.new()
 	cam.fov = 42
-	cam.position = Vector3(0, 0.35, 3.1)
-	cam.look_at(Vector3(0, 0.05, 0), Vector3.UP)
 	vp.add_child(cam)
+	cam.look_at_from_position(Vector3(0, 0.35, 3.1), Vector3(0, 0.05, 0), Vector3.UP)
 
 	match kind:
 		"sunset":

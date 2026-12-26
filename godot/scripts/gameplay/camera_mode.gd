@@ -10,6 +10,7 @@ const C_TEXT := Color("#eaf1fb")
 const C_DIM := Color(0.04, 0.07, 0.12, 0.62)
 
 var _feed_rect: TextureRect
+var _fb_rect: ColorRect
 var _feed_ok := false
 var _world: SubViewport
 var _cam: Camera3D
@@ -55,24 +56,74 @@ func _camera_feed() -> void:
 	if OS.get_name() == "Android":
 		OS.request_permissions()
 
-	if CameraServer.get_feed_count() > 0:
-		var feed := CameraServer.get_feed(0)
-		feed.feed_is_active = true
-		var ct := CameraTexture.new()
-		ct.camera_feed_id = 0
-		ct.which_feed = CameraServer.FEED_RGBA_IMAGE
-		_feed_rect.texture = ct
-		_feed_ok = true
+	var forced_off := OS.get_cmdline_user_args().has("--no-camera")
+	_fb_rect = fb
+	if not forced_off and _attach_feed():
 		fb.visible = false
 	else:
-		var note := Label.new()
-		note.text = "CAMERA FEED - phone only"
-		note.add_theme_font_override("font", LKUI.MEDIUM)
-		note.add_theme_font_size_override("font_size", 18)
-		note.add_theme_color_override("font_color", Color(1, 1, 1, 0.35))
-		note.set_anchors_preset(Control.PRESET_CENTER)
-		note.position -= Vector2(150, 10)
-		fb.add_child(note)
+		_camera_fallback(fb)
+
+# turn the phone's feed into a texture; false when there is no usable camera
+func _attach_feed() -> bool:
+	CameraServer.set_monitoring_feeds(true)
+	if CameraServer.get_feed_count() <= 0:
+		return false
+	var feed := CameraServer.get_feed(0)
+	feed.feed_is_active = true
+	var ct := CameraTexture.new()
+	ct.camera_feed_id = 0
+	ct.which_feed = CameraServer.FEED_RGBA_IMAGE
+	_feed_rect.texture = ct
+	_feed_ok = true
+	return true
+
+# no camera feed (permission refused, or a device without one): say why and give a way out
+func _camera_fallback(_fb: ColorRect) -> void:
+	# own layer above the 3D overlay, otherwise drones draw on top of the panel
+	var layer := CanvasLayer.new()
+	layer.layer = 6
+	add_child(layer)
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.02, 0.04, 0.08, 0.55)
+	layer.add_child(shade)
+	var box := Panel.new()
+	box.size = Vector2(620, 262)
+	box.position = Vector2(330, 229)
+	box.add_theme_stylebox_override("panel", LKUI.box(Color(0.04, 0.09, 0.17, 0.98), 16, Color(1, 1, 1, 0.12), 1))
+	layer.add_child(box)
+
+	var title := Label.new()
+	title.text = "CAMERA NOT AVAILABLE"
+	title.position = Vector2(24, 20)
+	title.add_theme_font_override("font", LKUI.DISPLAY)
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", C_TEXT)
+	box.add_child(title)
+
+	var body := Label.new()
+	body.text = "This mode needs the phone's back camera.\nAllow camera access when the phone asks, then tap RETRY CAMERA.\nNo camera? Classic 3D plays the same game without it."
+	body.position = Vector2(24, 62)
+	body.size = Vector2(572, 90)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 15)
+	body.add_theme_color_override("font_color", Color("#b9c7d6"))
+	box.add_child(body)
+
+	var retry := LKUI.button("RETRY CAMERA", C_MINT, true)
+	retry.position = Vector2(24, 168)
+	retry.size = Vector2(270, 58)
+	retry.pressed.connect(func() -> void:
+		if _attach_feed():
+			_fb_rect.visible = false
+			layer.queue_free())
+	box.add_child(retry)
+
+	var classic := LKUI.button("PLAY CLASSIC 3D", Color("#2a6fb0"), true)
+	classic.position = Vector2(310, 168)
+	classic.size = Vector2(286, 58)
+	classic.pressed.connect(func() -> void: SceneRouter.go("classic_arena"))
+	box.add_child(classic)
 
 # ------------------------------------------------------------------ 3D overlay
 func _overlay_3d() -> void:
