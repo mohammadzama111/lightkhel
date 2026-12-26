@@ -64,16 +64,31 @@ func _build_room() -> void:
 	e.background_color = Color("#070a14")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#2a3b5c")
-	e.ambient_light_energy = 0.9
+	e.ambient_light_energy = 1.25
 	e.glow_enabled = true
-	e.glow_intensity = 0.6
+	e.glow_intensity = 0.8
+	e.glow_bloom = 0.15
+	e.fog_enabled = true
+	e.fog_light_color = Color("#0b1a2e")
+	e.fog_density = 0.018
 	env.environment = e
 	add_child(env)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_energy = 0.9
+	sun.light_energy = 1.05
 	sun.rotation_degrees = Vector3(-58, -40, 0)
+	sun.light_color = Color("#c9dcff")
 	add_child(sun)
+
+	# corner fills so the room reads as a room and not a black box; the mood stays dark
+	for spot in [Vector3(-10, 4.5, -10), Vector3(10, 4.5, -10), Vector3(-10, 4.5, 10), Vector3(10, 4.5, 10)]:
+		var fill := OmniLight3D.new()
+		fill.position = spot
+		fill.light_color = Color("#3fd8c0")
+		fill.light_energy = 1.6
+		fill.omni_range = 16.0
+		fill.omni_attenuation = 1.4
+		add_child(fill)
 
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(ROOM * 2, ROOM * 2)
@@ -244,14 +259,15 @@ func _start_wave() -> void:
 func _spawn_drone(i: int) -> void:
 	var d := Node3D.new()
 	var model: Node3D = DRONE_MODEL.instantiate()
-	model.scale = Vector3(1.05, 1.05, 1.05)
+	model.scale = Vector3(1.45, 1.45, 1.45)
 	d.add_child(model)
 	_soften_metal(model)
 	# a small light so the drone reads at distance in the dark room
 	var glow := OmniLight3D.new()
 	glow.light_color = Color("#ff4d8d")
-	glow.light_energy = 0.9
-	glow.omni_range = 2.6
+	glow.light_energy = 1.5
+	glow.omni_range = 3.4
+	glow.position = Vector3(0, -0.14, 0)
 	d.add_child(glow)
 	# spawn on a ring around the PLAYER, never next to them
 	var ang := float(i) / float(max(1, wave_pending)) * TAU + randf() * 0.5
@@ -286,17 +302,29 @@ func _soften_metal(root: Node) -> void:
 			var mat := src.duplicate() as StandardMaterial3D
 			if mat == null:
 				continue
+			if mat.emission_enabled:
+				mat.emission_energy_multiplier = mat.emission_energy_multiplier * 1.8
 			mat.metallic = minf(mat.metallic, 0.25)
 			mat.roughness = clampf(mat.roughness, 0.35, 0.7)
 			m.set_surface_override_material(i, mat)
+
+func _aim_at(p: Vector3) -> void:
+	var dir := (p - cam.global_position).normalized()
+	yaw = atan2(-dir.x, -dir.z)
+	pitch = asin(clampf(dir.y, -1.0, 1.0))
+	cam.rotation = Vector3(pitch, yaw, 0)
 
 func _selftest() -> void:
 	# Aim at the nearest drone, fire three times, and report what actually happened.
 	await get_tree().process_frame
 	var target: Node3D = null
 	var best := 1e9
+	var fwd := -cam.global_transform.basis.z
 	for d in drones:
-		var dist: float = d.global_position.distance_to(cam.global_position)
+		var to: Vector3 = d.global_position - cam.global_position
+		if fwd.dot(to.normalized()) < 0.2:
+			continue   # behind the player: the view would have to spin to see it
+		var dist: float = to.length()
 		if dist < best:
 			best = dist
 			target = d
@@ -305,16 +333,24 @@ func _selftest() -> void:
 		get_tree().quit()
 		return
 	var hp0: float = float(target.get_meta("hp"))
-	cam.look_at(target.global_position, Vector3.UP)
+	_aim_at(target.global_position)
+	await get_tree().process_frame
 	for i in 3:
 		if not is_instance_valid(target):
 			break
-		cam.look_at(target.global_position, Vector3.UP)
+		_aim_at(target.global_position)
 		_fire()
 		await get_tree().create_timer(0.14).timeout
 	print("SELFTEST drone_hp_before=%.0f drone_hp_after=%.0f score=%d ammo=%d alive=%s" % [
 		hp0, float(target.get_meta("hp")) if is_instance_valid(target) else -1.0,
 		score, ammo, str(is_instance_valid(target))])
+	if _shot_path != "":
+		# capture the kill FX a moment after the drone breaks
+		await get_tree().create_timer(0.07).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(_shot_path)
+		print("FXSHOT ", _shot_path)
+		_shot_path = ""
 	get_tree().quit()
 
 func _process(delta: float) -> void:
@@ -405,6 +441,9 @@ func _fire() -> void:
 		drone.set_meta("hp", hp)
 		sfx_hit.play()
 		_flash_hit()
+		var tw := create_tween()
+		tw.tween_property(drone, "scale", Vector3(1.25, 0.8, 1.25), 0.05)
+		tw.tween_property(drone, "scale", Vector3.ONE, 0.12)
 		if hp <= 0.0:
 			_kill_drone(drone)
 
@@ -413,9 +452,87 @@ func _flash_hit() -> void:
 	var tw := create_tween()
 	tw.tween_property(hit_marker, "color:a", 0.0, 0.25)
 
+func _death_fx(at: Vector3) -> void:
+	# short CPU particle burst: works on gl_compatibility and on weak phones
+	var p := CPUParticles3D.new()
+	p.amount = 26
+	p.lifetime = 0.55
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 5.5
+	p.gravity = Vector3(0, -7.0, 0)
+	p.scale_amount_min = 0.28
+	p.scale_amount_max = 0.62
+	var pm := SphereMesh.new()
+	pm.radius = 0.5
+	pm.height = 1.0
+	var pmat := StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color("#ff7a3d")
+	pmat.emission_enabled = true
+	pmat.emission = Color("#ff9a4d")
+	pmat.emission_energy_multiplier = 2.5
+	pm.material = pmat
+	p.mesh = pm
+	p.position = at
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(func() -> void:
+		if is_instance_valid(p):
+			p.queue_free()
+	)
+
+	var flash := MeshInstance3D.new()
+	var fsm := SphereMesh.new()
+	fsm.radius = 0.35
+	fsm.height = 0.7
+	flash.mesh = fsm
+	var fmat := StandardMaterial3D.new()
+	fmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fmat.albedo_color = Color(1.0, 0.55, 0.25, 0.85)
+	fmat.emission_enabled = true
+	fmat.emission = Color("#ffb066")
+	fmat.emission_energy_multiplier = 3.0
+	flash.material_override = fmat
+	flash.position = at
+	add_child(flash)
+	var ftw := create_tween()
+	ftw.set_parallel(true)
+	ftw.tween_property(flash, "scale", Vector3(3.2, 3.2, 3.2), 0.28)
+	ftw.tween_property(flash, "material_override:albedo_color:a", 0.0, 0.28)
+	ftw.chain().tween_callback(func() -> void:
+		if is_instance_valid(flash):
+			flash.queue_free()
+	)
+
+	var pop := Label3D.new()
+	pop.text = "+100"
+	pop.font_size = 96
+	pop.pixel_size = 0.007
+	pop.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	pop.modulate = Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 1.0)
+	pop.outline_size = 18
+	pop.outline_modulate = Color(0, 0, 0, 0.8)
+	pop.position = at + Vector3(0, 0.35, 0)
+	add_child(pop)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pop, "position:y", at.y + 1.5, 0.8)
+	tw.tween_property(pop, "modulate:a", 0.0, 0.8)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(pop):
+			pop.queue_free()
+	)
+
 func _kill_drone(d: Node3D) -> void:
+	var at := d.global_position
 	drones.erase(d)
 	d.queue_free()
+	_death_fx(at)
 	score += 100
 	_update_hud()
 	if drones.is_empty():
