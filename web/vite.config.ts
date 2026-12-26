@@ -1,0 +1,27 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import basicSsl from '@vitejs/plugin-basic-ssl';
+
+export default defineConfig(({ command }) => ({
+  // GitHub Pages project site lives at /lightkhel/. Dev server stays at /.
+  base: command === 'build' ? (process.env.VITE_BASE ?? '/lightkhel/') : '/',
+  plugins: [react(), basicSsl()],
+  server: {
+    host: true,
+    port: 5178,
+    strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8080',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: 'ws://127.0.0.1:8080',
+        ws: true,
+      },
+    },
+    fs: {
+      allow: ['..'],
+    },
+  },
+}));

@@ -1,0 +1,18 @@
+{
+  "name": "LightKhel",
+  "short_name": "LightKhel",
+  "description": "LightKhel — AR laser tag. Aapka kamra, aapka arena.",
+  "start_url": "/lightkhel/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070a14",
+  "theme_color": "#070a14",
+  "icons": [
+    {
+      "src": "/lightkhel/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
