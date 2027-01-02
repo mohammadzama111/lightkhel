@@ -6,7 +6,22 @@ This file is the honest state of the project against that spec.
 **Current phase:** Phase 2 complete for Solo / Practice / Classic 3D / Camera / Time Attack / Team.
 Progression screens wired to real save data. LAN (Phase 5) still a stub. No APK built this run.
 **Engine:** Godot 4.7 stable, Compatibility renderer (OpenGL ES 3), landscape, 1280x720 design canvas.
-**Package:** `com.zamacity.lightkhel`, last shipped APK 0.1.13 (versionCode 14, universal).
+**Package:** `com.zamacity.lightkhel`, latest build **0.1.14 (versionCode 15), armv7 only**.
+
+## 0.1.14 APK — built 2027-01-02, not yet run on a phone
+
+| Check | Result |
+| --- | --- |
+| File | `lightkhel-0.1.14-armv7.apk`, 29,454,336 bytes |
+| sha256 | `7b6c5e6bbacb923fbae6bc2827d56094de135fcda21840cbb876773658355f28` |
+| ABI | one native dir only: `lib/armeabi-v7a/` (no arm64, no x86) |
+| Signature | `CN=LightKhel Dev, O=LightKhel, C=IN`, SHA-256 `7c7cc9cf3e46ce5177ed347a2d54bf2079496ced3154e66a25b327f9b4826477` — the same key as the installed 0.1.13, so it updates in place |
+| version | versionCode 15, versionName 0.1.14, minSdk 24, label LightKhel |
+| Toolchain | Godot 4.7 + export templates 4.7.stable, build-tools 34.0.0, platform-tools 37.0.3, JDK 11 (`/workspace/android-sdk`) |
+
+Build command: `GODOT=/workspace/tools-bin/Godot_v4.7-stable_linux.x86_64 LIGHTKHEL_KEYSTORE=/workspace/lightkhel-keys/dev-7c7cc9cf.keystore LIGHTKHEL_KEY_ALIAS=lightkhel LIGHTKHEL_KEY_PASS=$(cat /workspace/lightkhel-keys/dev-7c7cc9cf.pass) bash dev/build_apk.sh`
+
+Not verified: install on the Infinix Smart 9 HD, first frame, touch feel, drag-look feel, camera permission, frame rate.
 
 ## 2027-01-02 run — what changed and what was checked by running it
 
