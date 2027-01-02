@@ -156,7 +156,8 @@ func _enforce_touch() -> void:
 		var b := n as Button
 		if b == null:
 			continue
-		var min := Vector2(96, 88)
+		var bs := float(SettingsManager.get_value("button_scale", 1.0))
+		var min := Vector2(96, 88) * bs
 		b.custom_minimum_size = Vector2(maxf(b.custom_minimum_size.x, min.x), maxf(b.custom_minimum_size.y, min.y))
 		if b.size.x < min.x or b.size.y < min.y:
 			b.size = Vector2(maxf(b.size.x, min.x), maxf(b.size.y, min.y))

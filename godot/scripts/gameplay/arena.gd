@@ -128,6 +128,25 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_png("/downloads/lk-pause.png")
 		print("SHOT /downloads/lk-pause.png")
 		get_tree().quit()
+	if "--best-test" in OS.get_cmdline_user_args():
+		# the exact chain the results screen reads: end_match -> record_match -> best_score
+		await get_tree().process_frame
+		GameManager.end_match({"mode": "solo", "score": 340, "tags": 12, "shots": 15,
+			"accuracy": 0.8, "best_combo": 5, "xp": 85, "coins": 32})
+		print("BEST_TEST saved=%d coins=%d" % [ProfileManager.best_score("solo"), ProfileManager.coins()])
+		get_tree().quit()
+	if "--drag-test" in OS.get_cmdline_user_args():
+		await get_tree().process_frame
+		var y0 := yaw
+		var ev := InputEventScreenDrag.new()
+		ev.relative = Vector2(120, -40)
+		ev.position = Vector2(640, 360)
+		Input.parse_input_event(ev)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("DRAG_TEST yaw_before=%.3f yaw_after=%.3f turned=%s pitched=%s" % [
+			y0, yaw, str(absf(yaw - y0) > 0.05), str(pitch > 0.0)])
+		get_tree().quit()
 	if "--pause-test" in OS.get_cmdline_user_args():
 		await get_tree().process_frame
 		_open_pause()
@@ -774,7 +793,37 @@ func _process(delta: float) -> void:
 			print("SHOT ", _shot_path)
 			get_tree().quit()
 
+# Touch look: drag anywhere the HUD is not, and the view follows the finger.
+# Unhandled input, so the TAG / pause / tutorial buttons keep their own touches.
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	var sens := float(SettingsManager.get_value("touch_sensitivity", 1.0))
+	var rel := Vector2.ZERO
+	if event is InputEventScreenDrag:
+		rel = (event as InputEventScreenDrag).relative
+	elif event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		rel = (event as InputEventMouseMotion).relative
+	if rel == Vector2.ZERO:
+		return
+	# drag distances arrive in screen pixels; convert to canvas units so the
+	# feel is the same on a 720p phone and on a 1612-wide one
+	var to_canvas := get_viewport().get_visible_rect().size.x / maxf(1.0, float(get_window().size.x))
+	rel *= to_canvas
+	yaw -= rel.x * 0.0035 * sens
+	pitch = clampf(pitch - rel.y * 0.0030 * sens, -1.2, 1.2)
+	if OS.get_cmdline_user_args().has("--drag-test"):
+		print("DRAG_EVENT rel=", rel, " yaw=", yaw)
+	get_viewport().set_input_as_handled()
+
 func _update_look(delta: float) -> void:
+	# optional gyro look: off unless the player turns it on in Settings
+	if bool(SettingsManager.get_value("gyro_enabled", false)):
+		var g := Input.get_gyroscope()
+		var gs := float(SettingsManager.get_value("gyro_sensitivity", 1.0))
+		var inv := -1.0 if bool(SettingsManager.get_value("invert_gyro", false)) else 1.0
+		yaw -= g.y * delta * 1.6 * gs * inv
+		pitch = clampf(pitch - g.x * delta * 1.6 * gs * inv, -1.2, 1.2)
 	var kb := Vector2(
 		float(Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_key_pressed(KEY_LEFT)),
 		float(Input.is_key_pressed(KEY_DOWN)) - float(Input.is_key_pressed(KEY_UP))
@@ -1172,6 +1221,8 @@ func _fire() -> void:
 		_tut_tagged = true
 		if sfx_tag != null:
 			sfx_tag.play()
+		if bool(SettingsManager.get_value("vibrate", true)) and OS.get_name() == "Android":
+			Input.vibrate_handheld(35)
 		if bool(drone.get_meta("is_drone", false)):
 			_kill_drone(drone)
 		else:
