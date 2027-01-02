@@ -94,6 +94,7 @@ var _bot_a_t := 3.5
 var _bot_b_t = 4.2
 var _shot_path := ""
 var _frames := 0
+var _time_challenge := false
 
 func _ready() -> void:
 	_apply_loadout()
@@ -111,6 +112,7 @@ func _ready() -> void:
 			_tut_begin.call_deferred()
 	_practice = "--practice" in OS.get_cmdline_user_args() or GameManager.current_mode == "practice"
 	_team = "--team" in OS.get_cmdline_user_args() or GameManager.current_mode == "team"
+	_time_challenge = "--time-challenge" in OS.get_cmdline_user_args() or GameManager.current_mode == "time_challenge"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--wave="):
 			wave = maxi(1, int(a.substr(7)))
@@ -133,6 +135,7 @@ func _ready() -> void:
 		_close_pause()
 		var resumed := not get_tree().paused
 		print("PAUSE_TEST overlay=%s paused=%s resumed=%s" % [str(shown), str(shown), str(resumed)])
+		get_tree().quit()
 
 func _build_room() -> void:
 	var env := WorldEnvironment.new()
@@ -675,7 +678,10 @@ func _spawn_drone(i: int, id: String = "drone_slow", force_ang: float = 99.0) ->
 	cs.shape = shape
 	hitbox.add_child(cs)
 	d.add_child(hitbox)
-	d.set_meta("hp", HIT_DAMAGE * float(def.get("hp", 3)))
+	# hp is the number of tags the target takes, straight from data/targets.json
+	d.set_meta("hp", int(def.get("hp", 1)))
+	d.set_meta("max_hp", int(def.get("hp", 1)))
+	d.set_meta("is_drone", true)
 	d.set_meta("target_id", id)
 	d.set_meta("points", int(def.get("points", 30)))
 	d.set_meta("phase", randf() * TAU)
@@ -855,7 +861,18 @@ func _start_match() -> void:
 		match_seconds = 300.0
 	if _team and not explicit_seconds:
 		match_seconds = 90.0
-	match_ctl.start("practice" if _practice else "solo", match_seconds)
+	if _time_challenge and not explicit_seconds:
+		match_seconds = 60.0
+	var mode_key := "solo"
+	if _practice:
+		mode_key = "practice"
+	elif _team:
+		mode_key = "team"
+	elif _time_challenge:
+		mode_key = "time_challenge"
+	elif GameManager.current_mode == "classic":
+		mode_key = "classic"
+	match_ctl.start(mode_key, match_seconds)
 	if _team:
 		print("TEAM_START you=A rival=B seconds=%d" % int(match_seconds))
 	if _practice:
@@ -1024,6 +1041,8 @@ func _on_match_tick(remaining: float) -> void:
 	elif hud_wave != null:
 		if _practice:
 			hud_wave.text = "PRACTICE   ·   %ds" % int(ceil(remaining))
+		elif _time_challenge:
+			hud_wave.text = "TIME ATTACK   ·   %ds" % int(ceil(remaining))
 		else:
 			hud_wave.text = "WAVE %d   ·   %ds" % [wave, int(ceil(remaining))]
 
@@ -1136,33 +1155,28 @@ func _fire() -> void:
 			break
 		probe = probe.get_parent()
 	if drone != null and drone.has_meta("target_id"):
+		# every target counts down in tags: an orb takes 1, a shielded target 2, the boss 5
 		var ohp: int = int(drone.get_meta("hp", 1)) - 1
 		drone.set_meta("hp", ohp)
 		sfx_hit.play()
 		_flash_hit()
-		if ohp <= 0:
-			_tut_tagged = true
-			if sfx_tag != null:
-				sfx_tag.play()
-			_pop_orb(drone)
-		else:
-			# shield break: the shell drops, the orb itself stays and has to be tagged again
-			var sh = drone.get_meta("shield_node", null)
-			if sh != null and is_instance_valid(sh):
-				sh.queue_free()
-				drone.set_meta("shield_node", null)
-				_death_fx(drone.global_position)
-		return
-	if drone != null:
-		var hp: float = float(drone.get_meta("hp")) - HIT_DAMAGE
-		drone.set_meta("hp", hp)
-		sfx_hit.play()
-		_flash_hit()
-		var tw := create_tween()
-		tw.tween_property(drone, "scale", Vector3(1.25, 0.8, 1.25), 0.05)
-		tw.tween_property(drone, "scale", Vector3.ONE, 0.12)
-		if hp <= 0.0:
+		if ohp > 0:
+			# shield break: the shell drops, the target itself stays for one more tag
+			if drone.has_meta("shield_node"):
+				var sh = drone.get_meta("shield_node")
+				if sh != null and is_instance_valid(sh):
+					sh.queue_free()
+					_death_fx(drone.global_position)
+				drone.remove_meta("shield_node")
+			return
+		_tut_tagged = true
+		if sfx_tag != null:
+			sfx_tag.play()
+		if bool(drone.get_meta("is_drone", false)):
 			_kill_drone(drone)
+		else:
+			_pop_orb(drone)
+		return
 
 func _flash_hit() -> void:
 	hit_marker.color = Color(accent.r, accent.g, accent.b, 0.9)
@@ -1269,5 +1283,6 @@ func _update_hud() -> void:
 			_ammo_segs[i].visible = frac > float(i) / float(_ammo_segs.size())
 	hud_score.text = "SCORE  %d" % score
 	hud_health.text = "HEALTH  %d" % int(health)
-	hud_wave.text = "WAVE %d" % wave
+	if not _team:
+		hud_wave.text = "WAVE %d" % wave
 	hud_ammo.text = "%d / %d" % [ammo, mag]

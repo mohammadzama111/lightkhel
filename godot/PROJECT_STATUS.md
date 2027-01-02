@@ -1,14 +1,47 @@
-# PROJECT_STATUS — LightTag Lite (Godot 4.7.2)
+# PROJECT_STATUS — LightKhel (Godot 4.7)
 
-Master brief: `MASTER_GAME_SPEC.md` (the user's 21-section specification). This file is the
-honest state of the project against that spec. It is updated at the end of every stage.
+Master brief: `MASTER_GAME_SPEC.md` (the user's 21-section specification, 911 lines).
+This file is the honest state of the project against that spec.
 
-**Current phase:** Phase 2 — solo / practice / Classic 3D playable; progression wired; LAN not started
-**Engine:** Godot 4.7.2 stable, Compatibility renderer (OpenGL ES 3), landscape, 1280x720 design canvas with `canvas_items` stretch and `expand` aspect.
-**Package:** `com.zamacity.lightkhel`, versionName `0.1.7`, versionCode `8`
-**Repo:** github.com/mohammadzama111/lightkhel, subfolder `godot/`
+**Current phase:** Phase 2 complete for Solo / Practice / Classic 3D / Camera / Time Attack / Team.
+Progression screens wired to real save data. LAN (Phase 5) still a stub. No APK built this run.
+**Engine:** Godot 4.7 stable, Compatibility renderer (OpenGL ES 3), landscape, 1280x720 design canvas.
+**Package:** `com.zamacity.lightkhel`, last shipped APK 0.1.13 (versionCode 14, universal).
 
-## This build (0.1.4)
+## 2027-01-02 run — what changed and what was checked by running it
+
+| Change | Evidence |
+| --- | --- |
+| Drone HP bug fixed: drones carried a 100-point damage pool but the hit code took one point per tag, so a drone needed 100 taps and waves never advanced | `SELFTEST drone_hp_before=1 drone_hp_after=-1 score=30 ammo=29 alive=false` |
+| Shielded target: `set_meta(name, null)` (which deletes the meta in Godot 4) raised "no meta with key shield_node" errors; replaced with `remove_meta` after the shell breaks | no errors on a tag run |
+| Practice and Time Attack are now menu modes, not hidden flags. Main menu shows six mode cards: Solo, Practice, Classic 3D, Camera, Time Attack, Team | `lk/menu4.png`; practice HUD `PRACTICE · 297s` with tutorial 1/5, time attack HUD `TIME ATTACK · 57s`, team HUD `YOU 0 · RIVALS 0 · 87s` |
+| Arena starts each mode with its own key and duration (practice 300 s, team 90 s, time attack 60 s) | same stills |
+| Results "Play again" mapped each mode to a real route (practice/time attack/team/camera used to request scenes that do not exist) | `results_screen.gd::_route_for` |
+| Results screen rebuilt as two columns of compact tiles, eight stats including best score | `lk/results2.png` |
+| `--pause-test` now quits after printing instead of hanging the harness | `PAUSE_TEST overlay=true paused=true resumed=true` |
+| Save round-trip after a real match: match counted, coins banked, history written, version 1 | `save.json` after `--match-seconds=3` |
+
+Button audit (dev `--buttons-test`) on every screen: main menu 19 buttons, settings 16, mod lab 13,
+loadout 7, lan 3, profile 3, rewards 2, results 2, missions/gallery/leaderboard/how-to-play/credits 1 each.
+Every screen reported `too_small=0 unwired=0 overlap=0 gap=0 inside_panel=0`.
+
+Self-tests: `TUT_TEST pass=5/5 replay_button=true saved=true`, `PAUSE_TEST` true/true/true,
+`SELFTEST` kills a drone in one tag for 30 points, `WAVE_START wave=1 targets=7`,
+`MATCH_END score=0 tags=0 shots=0 accuracy=0.00 combo=0 xp=0 coins=15` (headless, no input).
+
+### Still open
+
+- **No APK built this run.** This box has Godot 4.7 but no Android export templates, no Android SDK
+  (build-tools/platform-tools) and JDK 11 only. A release APK needs those plus the project keystore.
+- **Signing:** the installed 0.1.13 was signed with the project key (backed up on Drive per the
+  2026-12-27 report). Without that keystore a build is debug-signed and cannot update over it.
+- Nothing here has run on a phone: touch feel, gyro, camera permission, frame rate on the
+  Infinix Smart 9 HD are all unverified. Camera Mode still shows its fallback panel on this box
+  because there is no camera.
+- LAN (Phase 5) is a stub screen; spec says it comes last.
+- Missions/gallery/leaderboard/how-to-play/credits are read-only lists with a back button.
+
+ (0.1.4)
 
 Verified by running, not by inspection:
 
@@ -33,6 +66,7 @@ Verified by running, not by inspection:
 Not verified anywhere yet: anything that needs the phone itself (touch feel, frame rate,
 gyro behaviour, speaker output). No APK in this project has been launched on a device or an
 emulator by the build agent; those checks belong to the device test.
+
 
 ## Phase map
 

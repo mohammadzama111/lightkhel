@@ -262,15 +262,18 @@ func _build_titleband() -> void:
 
 func _build_cards() -> void:
 	var row := HBoxContainer.new()
-	row.position = Vector2(92, 236)
-	row.size = Vector2(1150, 352)
-	row.add_theme_constant_override("separation", 24)
+	row.position = Vector2(42, 236)
+	row.size = Vector2(1196, 352)
+	row.add_theme_constant_override("separation", 16)
 	add_child(row)
+	# every playable mode from the brief, each one a real route
 	var modes := [
-		{"name": "SOLO", "sub": "Wave after wave, offline", "accent": C_SOLO, "scene": "sunset", "route": "solo_match", "badge": "S"},
-		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "classic", "route": "classic_arena", "badge": "3D"},
-		{"name": "CAMERA MODE", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "camera", "route": "camera_mode", "badge": "@"},
-		{"name": "TEAM", "sub": "You + bot ally vs rivals", "accent": C_SOLO, "scene": "classic", "route": "classic_arena", "mode": "team", "badge": "T"},
+		{"name": "SOLO", "sub": "Waves, offline", "accent": C_SOLO, "scene": "sunset", "route": "solo_match", "mode": "solo", "badge": "S"},
+		{"name": "PRACTICE", "sub": "Guided tutorial", "accent": C_MINT, "scene": "classic", "route": "practice", "mode": "practice", "badge": "P"},
+		{"name": "CLASSIC 3D", "sub": "No camera needed", "accent": C_FFA, "scene": "classic", "route": "classic_arena", "mode": "classic", "badge": "3D"},
+		{"name": "CAMERA", "sub": "Targets in your room", "accent": C_TEAMS, "scene": "camera", "route": "camera_mode", "mode": "camera", "badge": "@"},
+		{"name": "TIME ATTACK", "sub": "60s, best score", "accent": C_GOLD, "scene": "sunset", "route": "classic_arena", "mode": "time_challenge", "badge": "60"},
+		{"name": "TEAM", "sub": "You + ally vs rivals", "accent": C_FFA, "scene": "team", "route": "classic_arena", "mode": "team", "badge": "T"},
 	]
 	for i in modes.size():
 		row.add_child(_card(modes[i], i))
@@ -278,14 +281,14 @@ func _build_cards() -> void:
 func _card(m: Dictionary, index: int) -> Control:
 	var a: Color = m["accent"]
 	var card := Panel.new()
-	card.custom_minimum_size = Vector2(258, 340)
+	card.custom_minimum_size = Vector2(186, 340)
 	card.add_theme_stylebox_override("panel", _flat(C_CARD, 16, Color(0.22, 0.38, 0.60, 0.55), 1))
-	card.pivot_offset = Vector2(129, 170)
+	card.pivot_offset = Vector2(93, 170)
 	card.rotation = deg_to_rad(-1.6 + 1.6 * float(index))
 
 	var art := Panel.new()
 	art.position = Vector2(12, 12)
-	art.size = Vector2(234, 228)
+	art.size = Vector2(162, 228)
 	art.clip_contents = true
 	art.add_theme_stylebox_override("panel", _flat(a.darkened(0.55), 12))
 	card.add_child(art)
@@ -302,6 +305,8 @@ func _card(m: Dictionary, index: int) -> Control:
 			g.set_color(0, Color("#6fa8ff")); g.set_color(1, Color("#12203a"))
 		"camera":
 			g.set_color(0, Color("#b98cff")); g.set_color(1, Color("#1a1030"))
+		"team":
+			g.set_color(0, Color("#5b7cff")); g.set_color(1, Color("#150c33"))
 		"dusk":
 			g.set_color(0, Color("#ff6fa5")); g.set_color(1, Color("#3a1140"))
 		_:
@@ -315,7 +320,7 @@ func _card(m: Dictionary, index: int) -> Control:
 	var stage := _card_stage(String(m["scene"]))
 	var view := SubViewportContainer.new()
 	view.position = Vector2.ZERO
-	view.size = Vector2(234, 228)
+	view.size = Vector2(162, 228)
 	view.stretch = true
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.add_child(stage)
@@ -331,21 +336,25 @@ func _card(m: Dictionary, index: int) -> Control:
 
 	var name_lbl := Label.new()
 	name_lbl.text = String(m["name"])
-	name_lbl.position = Vector2(14, 250)
-	name_lbl.add_theme_font_size_override("font_size", 26)
+	name_lbl.position = Vector2(12, 246)
+	name_lbl.size = Vector2(162, 50)
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_lbl.add_theme_font_size_override("font_size", 21)
 	name_lbl.add_theme_color_override("font_color", C_TEXT)
 	card.add_child(name_lbl)
 
 	var sub := Label.new()
 	sub.text = String(m["sub"])
-	sub.position = Vector2(14, 284)
-	sub.add_theme_font_size_override("font_size", 13)
+	sub.position = Vector2(12, 298)
+	sub.size = Vector2(162, 18)
+	sub.clip_text = true
+	sub.add_theme_font_size_override("font_size", 12)
 	sub.add_theme_color_override("font_color", C_MUTED)
 	card.add_child(sub)
 
 	var bar := Panel.new()
-	bar.position = Vector2(14, 314)
-	bar.size = Vector2(228, 5)
+	bar.position = Vector2(12, 322)
+	bar.size = Vector2(162, 5)
 	bar.add_theme_stylebox_override("panel", _flat(a, 3))
 	card.add_child(bar)
 
@@ -563,12 +572,22 @@ func _card_stage(kind: String) -> SubViewport:
 			var cam_d := _fit(DRONE_MODEL.instantiate(), 1.05, Vector3(0.0, 0.02, 0.45), Vector3(4, 18, -6))
 			vp.add_child(cam_d)
 			_rim(vp, Vector3(-1.0, 0.4, 1.0), Color("#b98cff"), 3.0)
+		"team":
+			# two drones facing off: your ally and a rival
+			_ridge(vp, -0.5, -1.1, [0.24, 0.50, 0.32, 0.62, 0.40, 0.26, 0.54, 0.22], Color("#4a3a7a"))
+			_ridge(vp, -0.2, -1.3, [0.15, 0.32, 0.21, 0.42, 0.27, 0.17, 0.36, 0.13], Color("#241a45"))
+			var t1 := _fit(DRONE_MODEL.instantiate(), 0.85, Vector3(-0.30, 0.02, 0.40), Vector3(6, 40, -12))
+			vp.add_child(t1)
+			var t2 := _fit(DRONE_MODEL.instantiate(), 0.85, Vector3(0.30, 0.02, 0.40), Vector3(6, -40, 12))
+			vp.add_child(t2)
+			_rim(vp, Vector3(-1.2, 0.5, 1.0), Color("#2fe3b6"), 3.4)
+			_rim(vp, Vector3(1.2, 0.5, 1.0), Color("#ff5fa8"), 3.4)
 		"dusk":
 			_ridge(vp, -0.5, -1.5, [0.26, 0.54, 0.34, 0.68, 0.44, 0.28, 0.58, 0.24], Color("#7a2b6a"))
 			_ridge(vp, -0.2, -1.7, [0.16, 0.34, 0.22, 0.44, 0.28, 0.18, 0.38, 0.14], Color("#40133f"))
-			var b1 := _fit(BLASTER_MODEL.instantiate(), 1.55, Vector3(-0.06, 0.08, 0.50), Vector3(2, 14, 38))
+			var b1 := _fit(BLASTER_MODEL.instantiate(), 0.92, Vector3(-0.34, 0.02, 0.42), Vector3(8, 62, 74))
 			vp.add_child(b1)
-			var b2 := _fit(BLASTER_MODEL.instantiate(), 1.55, Vector3(0.06, 0.08, 0.44), Vector3(2, -14, -38))
+			var b2 := _fit(BLASTER_MODEL.instantiate(), 0.92, Vector3(0.34, 0.02, 0.42), Vector3(8, -62, -74))
 			vp.add_child(b2)
 			_rim(vp, Vector3(-1.3, 0.5, 1.0), Color("#ff5fa8"), 5.0)
 			_rim(vp, Vector3(1.3, 0.5, 1.0), Color("#7d5bff"), 4.0)
